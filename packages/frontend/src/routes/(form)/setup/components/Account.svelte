@@ -1,5 +1,5 @@
 <script lang="ts">
-  import DiscordLogin from "$lib/components/DiscordLogin.svelte";
+  import DiscordLogin from "#lib/components/DiscordLogin.svelte";
 </script>
 
 <div>

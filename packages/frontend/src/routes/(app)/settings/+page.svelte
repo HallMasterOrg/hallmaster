@@ -1,9 +1,4 @@
 <script lang="ts">
-  import BoundaryFailed from "$lib/components/BoundaryFailed.svelte";
-  import LabeledInput from "$lib/components/LabeledInput.svelte";
-  import { getContainerImage, updateBotImage, updateBotToken } from "$lib/remotes/bot.remote";
-  import toaster from "$lib/utils/toaster";
-  import toastError from "$lib/utils/toastError";
   import {
     BracesIcon,
     ContainerIcon,
@@ -13,6 +8,12 @@
   } from "@lucide/svelte";
   import { Switch } from "@skeletonlabs/skeleton-svelte";
   import { slide } from "svelte/transition";
+
+  import BoundaryFailed from "#lib/components/BoundaryFailed.svelte";
+  import LabeledInput from "#lib/components/LabeledInput.svelte";
+  import { getContainerImage, updateBotImage, updateBotToken } from "#lib/remotes/bot.remote.ts";
+  import toaster from "#lib/utils/toaster.ts";
+  import toastError from "#lib/utils/toastError.ts";
 
   import EnvironmentVariables from "./components/EnvironmentVariables.svelte";
   import RedeployClusters from "./components/RedeployClusters.svelte";

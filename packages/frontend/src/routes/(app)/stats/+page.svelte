@@ -1,8 +1,9 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import LiveQueryPing from "$lib/components/LiveQueryPing.svelte";
-  import { getClustersStatsLive } from "$lib/remotes/clusters.remote";
   import { ClusterStatsHistoryRangeSchema } from "@hallmaster/backend/schemas";
+
+  import LiveQueryPing from "#lib/components/LiveQueryPing.svelte";
+  import { getClustersStatsLive } from "#lib/remotes/clusters.remote.ts";
 
   import CPU from "./components/CPU.svelte";
   import History from "./components/History.svelte";
