@@ -1,8 +1,9 @@
 <script lang="ts">
-  import favicon from "$lib/assets/favicon.svg";
-  import toaster from "$lib/utils/toaster";
   import { CircleCheckIcon, CircleXIcon, LoaderCircleIcon } from "@lucide/svelte";
   import { Toast } from "@skeletonlabs/skeleton-svelte";
+
+  import favicon from "#lib/assets/favicon.svg";
+  import toaster from "#lib/utils/toaster.ts";
 
   import "../app.css";
 

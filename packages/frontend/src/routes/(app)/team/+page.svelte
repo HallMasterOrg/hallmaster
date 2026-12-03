@@ -1,10 +1,11 @@
 <script lang="ts">
-  import BoundaryFailed from "$lib/components/BoundaryFailed.svelte";
-  import { getUser } from "$lib/remotes/auth.remote";
-  import { getUsers } from "$lib/remotes/users.remote";
   import { InfoIcon } from "@lucide/svelte";
   import { flip } from "svelte/animate";
   import { slide } from "svelte/transition";
+
+  import BoundaryFailed from "#lib/components/BoundaryFailed.svelte";
+  import { getUser } from "#lib/remotes/auth.remote.ts";
+  import { getUsers } from "#lib/remotes/users.remote.ts";
 
   import AddAdmin from "./components/AddAdmin.svelte";
   import AdminRow from "./components/AdminRow.svelte";

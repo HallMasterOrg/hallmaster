@@ -1,5 +1,6 @@
-import type { LoginError } from "$lib/loginErrors";
 import { redirect, type Cookies } from "@sveltejs/kit";
+
+import type { LoginError } from "#lib/loginErrors.ts";
 
 const STATE_COOKIE = "discord_state";
 const STATE_PATH = "/login/discord";

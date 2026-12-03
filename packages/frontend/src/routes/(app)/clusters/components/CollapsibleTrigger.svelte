@@ -1,8 +1,9 @@
 <script lang="ts">
-  import alertLabels from "$lib/utils/alertLabels";
   import type { Alert, Cluster } from "@hallmaster/backend/schemas";
   import { BellRingIcon, ChevronRightIcon, TriangleAlertIcon } from "@lucide/svelte";
   import { Collapsible } from "@skeletonlabs/skeleton-svelte";
+
+  import alertLabels from "#lib/utils/alertLabels.ts";
 
   interface Props {
     cluster: Cluster;

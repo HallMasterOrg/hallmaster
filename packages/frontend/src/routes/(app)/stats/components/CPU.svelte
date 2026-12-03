@@ -1,13 +1,14 @@
 <script lang="ts">
-  import LiveAreaStackChart from "$lib/components/LiveAreaStackChart.svelte";
-  import Widget from "$lib/components/Widget.svelte";
-  import { getClustersStatsLive } from "$lib/remotes/clusters.remote";
-  import follow from "$lib/utils/follow";
-  import formatPercentage from "$lib/utils/formatPercentage";
-  import handleLiveError from "$lib/utils/handleLiveError";
   import type { ClustersStats } from "@hallmaster/backend/schemas";
   import { CpuIcon } from "@lucide/svelte";
   import { onMount, type ComponentProps } from "svelte";
+
+  import LiveAreaStackChart from "#lib/components/LiveAreaStackChart.svelte";
+  import Widget from "#lib/components/Widget.svelte";
+  import { getClustersStatsLive } from "#lib/remotes/clusters.remote.ts";
+  import follow from "#lib/utils/follow.ts";
+  import formatPercentage from "#lib/utils/formatPercentage.ts";
+  import handleLiveError from "#lib/utils/handleLiveError.ts";
 
   let value = $state<ComponentProps<LiveAreaStackChart["value"]>>();
 

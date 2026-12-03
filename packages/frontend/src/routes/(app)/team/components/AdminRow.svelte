@@ -1,11 +1,12 @@
 <script lang="ts">
-  import ConfirmButton from "$lib/components/ConfirmButton.svelte";
-  import { removeAdmin, transferOwnership } from "$lib/remotes/users.remote";
-  import toaster from "$lib/utils/toaster";
-  import toastError from "$lib/utils/toastError";
   import type { User } from "@hallmaster/backend/schemas";
   import { CrownIcon, ShieldUserIcon, UserIcon, UserXIcon } from "@lucide/svelte";
   import { Avatar } from "@skeletonlabs/skeleton-svelte";
+
+  import ConfirmButton from "#lib/components/ConfirmButton.svelte";
+  import { removeAdmin, transferOwnership } from "#lib/remotes/users.remote.ts";
+  import toaster from "#lib/utils/toaster.ts";
+  import toastError from "#lib/utils/toastError.ts";
 
   type Props = {
     user: User;

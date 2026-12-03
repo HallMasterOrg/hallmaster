@@ -1,13 +1,18 @@
 <script lang="ts">
-  import BoundaryFailed from "$lib/components/BoundaryFailed.svelte";
-  import { getActiveAlerts } from "$lib/remotes/alerts.remote";
-  import { getClusters, getClustersLive, getOutdatedClusters } from "$lib/remotes/clusters.remote";
-  import follow from "$lib/utils/follow";
-  import handleLiveError from "$lib/utils/handleLiveError";
   import type { Cluster } from "@hallmaster/backend/schemas";
   import { EyeOffIcon, SquareArrowOutUpRight } from "@lucide/svelte";
   import { Collapsible } from "@skeletonlabs/skeleton-svelte";
   import { onMount } from "svelte";
+
+  import BoundaryFailed from "#lib/components/BoundaryFailed.svelte";
+  import { getActiveAlerts } from "#lib/remotes/alerts.remote.ts";
+  import {
+    getClusters,
+    getClustersLive,
+    getOutdatedClusters,
+  } from "#lib/remotes/clusters.remote.ts";
+  import follow from "#lib/utils/follow.ts";
+  import handleLiveError from "#lib/utils/handleLiveError.ts";
 
   import ActionRow from "./components/ActionRow.svelte";
   import ClusterActions from "./components/cluster/QuickActions.svelte";

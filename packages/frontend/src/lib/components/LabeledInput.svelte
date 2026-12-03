@@ -1,6 +1,6 @@
 <script lang="ts">
+  import type { RemoteFormIssue } from "$app/server";
   import { type Icon, TriangleAlertIcon } from "@lucide/svelte";
-  import type { RemoteFormIssue } from "@sveltejs/kit";
   import type { Snippet } from "svelte";
   import type { HTMLInputAttributes } from "svelte/elements";
 
