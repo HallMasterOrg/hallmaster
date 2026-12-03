@@ -16,5 +16,8 @@ allowBuilds:
 # virtua patch is frontend-only; unused when deploying the backend subset
 allowUnusedPatches: true
 
+minimumReleaseAgeExclude:
+  - '@lucide/svelte@1.87.0'
+
 patchedDependencies:
   virtua: patches/virtua.patch

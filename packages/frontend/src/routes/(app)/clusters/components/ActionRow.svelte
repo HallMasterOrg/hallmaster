@@ -63,7 +63,7 @@
         onclick={() => (group = [])}
         in:fade={{ duration: 100 }}
       >
-        <XIcon size={14} />
+        <XIcon />
         <span>{group.length} selected</span>
       </button>
     {/if}
@@ -100,7 +100,7 @@
           await getClusters().refresh();
         }}
       >
-        <Icon size={14} />
+        <Icon />
         <span class="capitalize">{label}</span>
       </button>
     {/each}

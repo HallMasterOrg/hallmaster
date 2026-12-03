@@ -74,11 +74,11 @@
         </Collapsible>
       {:else}
         <div class="flex flex-col items-center self-center">
-          <EyeOffIcon size={48} class="text-primary-600-400" />
+          <EyeOffIcon class="size-elem-5xl text-primary-600-400" />
           <p class="text-lg font-bold">No clusters</p>
           <a href="/layout" class="btn preset-filled-primary-500 btn-sm">
             <span>Setup</span>
-            <SquareArrowOutUpRight size={16} />
+            <SquareArrowOutUpRight />
           </a>
         </div>
       {/each}
