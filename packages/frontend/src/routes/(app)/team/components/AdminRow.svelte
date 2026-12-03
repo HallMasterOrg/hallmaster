@@ -57,12 +57,12 @@
 
 {#if user.role === "OWNER"}
   <span class="badge preset-tonal-warning">
-    <CrownIcon size={14} />
+    <CrownIcon />
     Owner
   </span>
 {:else}
   <span class="badge preset-tonal-surface">
-    <ShieldUserIcon size={14} />
+    <ShieldUserIcon />
     Admin
   </span>
 
@@ -71,14 +71,14 @@
       <ConfirmButton
         aria-label={`Make ${name} the owner`}
         title="Make owner"
-        icon={{ icon: CrownIcon, size: 18 }}
+        icon={{ icon: CrownIcon }}
         class="hover:text-warning-500"
         onclick={makeOwner}
       />
       <ConfirmButton
         aria-label={`Remove ${name}`}
         title="Remove"
-        icon={{ icon: UserXIcon, size: 18 }}
+        icon={{ icon: UserXIcon }}
         class="hover:text-error-500"
         onclick={remove}
       />

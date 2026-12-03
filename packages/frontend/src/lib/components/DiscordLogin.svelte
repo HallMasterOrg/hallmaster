@@ -9,7 +9,7 @@
 
 {#if isLoginError(error)}
   <p class="flex items-center gap-2 card preset-tonal-error p-3 text-xs" role="alert">
-    <TriangleAlertIcon class="shrink-0" size={16} />
+    <TriangleAlertIcon class="size-elem-base shrink-0" />
     {loginErrors[error]}
   </p>
 {/if}

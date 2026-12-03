@@ -21,7 +21,7 @@
   },
   "devDependencies": {
     "@hallmaster/backend": "workspace:*",
-    "@lucide/svelte": "^0.553.0",
+    "@lucide/svelte": "^1.87.0",
     "@skeletonlabs/skeleton": "^5.0.0",
     "@skeletonlabs/skeleton-svelte": "^5.0.0",
     "@sveltejs/adapter-node": "^6.0.0",

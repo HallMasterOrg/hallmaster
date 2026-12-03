@@ -41,7 +41,7 @@
           {#each breadcrumbs as label, index}
             {#if index !== 0}
               <li class="opacity-50" aria-hidden="true">
-                <ChevronRightIcon size={14} />
+                <ChevronRightIcon class="size-elem-sm" />
               </li>
             {/if}
 

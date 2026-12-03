@@ -1,12 +1,12 @@
 <script lang="ts">
   import type { RemoteFormIssue } from "$app/server";
-  import { type Icon, TriangleAlertIcon } from "@lucide/svelte";
+  import { type LucideIcon, TriangleAlertIcon } from "@lucide/svelte";
   import type { Snippet } from "svelte";
   import type { HTMLInputAttributes } from "svelte/elements";
 
   interface Props extends HTMLInputAttributes {
     label: string;
-    icon?: typeof Icon;
+    icon?: LucideIcon;
     issues?: RemoteFormIssue[];
     suffix?: Snippet;
   }
@@ -17,10 +17,10 @@
 <label class="label">
   <div class={["ml-1 flex gap-1", issues && "text-error-500"]}>
     {#if issues}
-      <TriangleAlertIcon size={16} />
+      <TriangleAlertIcon class="size-elem-base" />
     {:else if icon}
       {const Icon = icon}
-      <Icon size={16} />
+      <Icon class="size-elem-base" />
     {/if}
 
     <span class="label-text">

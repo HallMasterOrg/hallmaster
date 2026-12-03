@@ -35,7 +35,7 @@
       props.class,
     ]}
   >
-    <RefreshCcw size={12} />
+    <RefreshCcw />
 
     {#if variant === "default"}
       <p class="text-xs">Refresh</p>

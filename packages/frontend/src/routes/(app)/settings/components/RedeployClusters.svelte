@@ -31,14 +31,14 @@
       class="flex items-center gap-1.5 text-xs whitespace-nowrap text-warning-600-400"
       transition:fade
     >
-      <TriangleAlertIcon size={14} />
+      <TriangleAlertIcon class="size-elem-sm" />
       Changes not deployed to {behind} cluster{behind === 1 ? "" : "s"}
     </p>
   {/if}
 
   <ConfirmButton
     label="Redeploy clusters"
-    icon={{ icon: RotateCwIcon, size: 16 }}
+    icon={{ icon: RotateCwIcon }}
     class="preset-tonal btn-sm"
     title={deployed
       ? "Recreate the clusters with the saved image, token and environment"
