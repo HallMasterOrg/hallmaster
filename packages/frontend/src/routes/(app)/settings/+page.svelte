@@ -62,7 +62,7 @@
       >
         {#snippet suffix()}
           <button
-            class="btn-icon btn-icon-sm text-primary-700-300"
+            class="btn-icon text-primary-700-300 btn-icon-sm"
             disabled={!!updateBotImage.pending}
           >
             <SaveIcon />
@@ -135,7 +135,7 @@
     >
       {#snippet suffix()}
         <button
-          class="btn-icon btn-icon-sm text-primary-700-300"
+          class="btn-icon text-primary-700-300 btn-icon-sm"
           disabled={!!updateBotToken.pending}
         >
           <SaveIcon />
