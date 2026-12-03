@@ -291,8 +291,8 @@ importers:
         specifier: workspace:*
         version: link:../backend
       '@lucide/svelte':
-        specifier: ^0.553.0
-        version: 0.553.0(svelte@5.59.2(@typescript-eslint/types@8.56.0))
+        specifier: ^1.87.0
+        version: 1.87.0(svelte@5.59.2(@typescript-eslint/types@8.56.0))
       '@skeletonlabs/skeleton':
         specifier: ^5.0.0
         version: 5.0.7(tailwindcss@4.3.1)
@@ -792,8 +792,8 @@ packages:
   '@layerstack/utils@2.0.0-next.18':
     resolution: {integrity: sha512-EYILHpfBRYMMEahajInu9C2AXQom5IcAEdtCeucD3QIl/fdDgRbtzn6/8QW9ewumfyNZetdUvitOksmI1+gZYQ==}
 
-  '@lucide/svelte@0.553.0':
-    resolution: {integrity: sha512-uudJd5NF1zrsO0C2dmCo5lzctqGWNxQKUxM+HErUKyG2oCI2rSGllcsSjn6JfLaHUVy+sPESKa5Dsctm4mZHOQ==}
+  '@lucide/svelte@1.87.0':
+    resolution: {integrity: sha512-kGHC6/Q94uvpSD+rull5WG5zRc3lufOH0vMtRV1+y2wMX52rAfhFB6Rz8J1PNvMpHTXFQIWvS8nHH3D2HLXxnw==}
     peerDependencies:
       svelte: ^5
 
@@ -5136,7 +5136,7 @@ snapshots:
       d3-time: 3.1.0
       d3-time-format: 4.1.0
 
-  '@lucide/svelte@0.553.0(svelte@5.59.2(@typescript-eslint/types@8.56.0))':
+  '@lucide/svelte@1.87.0(svelte@5.59.2(@typescript-eslint/types@8.56.0))':
     dependencies:
       svelte: 5.59.2(@typescript-eslint/types@8.56.0)
 

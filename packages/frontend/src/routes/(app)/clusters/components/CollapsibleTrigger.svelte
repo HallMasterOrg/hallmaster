@@ -21,7 +21,7 @@
 
   {#each alerts as alert (alert.id)}
     <span class="badge preset-tonal-error" title={alert.message}>
-      <BellRingIcon size={14} />
+      <BellRingIcon />
       {alertLabels[alert.kind]}
     </span>
   {/each}
@@ -31,7 +31,7 @@
       class="badge preset-tonal-warning"
       title="Runs older settings than the saved ones, redeploy it from the settings"
     >
-      <TriangleAlertIcon size={14} />
+      <TriangleAlertIcon />
       outdated
     </span>
   {/if}

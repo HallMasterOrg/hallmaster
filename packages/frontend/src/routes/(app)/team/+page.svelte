@@ -26,7 +26,7 @@
     <AddAdmin />
   {:else}
     <p class="flex items-center gap-2 card preset-tonal-surface p-3 text-xs">
-      <InfoIcon class="shrink-0" size={16} />
+      <InfoIcon class="size-elem-base shrink-0" />
       Only the owner can manage members.
     </p>
   {/if}
