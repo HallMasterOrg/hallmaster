@@ -122,14 +122,14 @@
         onclick={() => (shown = !shown)}
       >
         {#if shown}
-          <EyeOffIcon size={16} />
+          <EyeOffIcon />
         {:else}
-          <EyeIcon size={16} />
+          <EyeIcon />
         {/if}
       </button>
 
       <button type="button" class="btn preset-tonal btn-sm" onclick={() => file.click()}>
-        <FileUpIcon size={16} /> Import .env
+        <FileUpIcon /> Import .env
       </button>
       <input
         bind:this={file}
@@ -181,7 +181,7 @@
               aria-label={`Remove ${key}`}
               onclick={() => remove(index)}
             >
-              <Trash2Icon size={16} />
+              <Trash2Icon />
             </button>
           </div>
 
@@ -195,7 +195,7 @@
 
   <footer class="flex items-center justify-between gap-2">
     <button type="button" class="btn preset-tonal btn-sm" onclick={add}>
-      <PlusIcon size={16} /> Add variable
+      <PlusIcon /> Add variable
     </button>
 
     <div class="flex gap-2">
