@@ -116,7 +116,7 @@
     <div class="flex shrink-0 gap-1">
       <button
         type="button"
-        class="btn-icon btn-icon-sm preset-tonal"
+        class="btn-icon preset-tonal btn-icon-sm"
         aria-label={shown ? "Hide values" : "Show values"}
         aria-pressed={shown}
         onclick={() => (shown = !shown)}
