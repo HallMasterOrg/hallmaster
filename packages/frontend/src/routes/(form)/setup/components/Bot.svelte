@@ -1,7 +1,4 @@
 <script lang="ts">
-  import LabeledInput from "$lib/components/LabeledInput.svelte";
-  import { createBot } from "$lib/remotes/bot.remote";
-  import toaster from "$lib/utils/toaster";
   import {
     BracesIcon,
     ChevronRightIcon,
@@ -12,6 +9,10 @@
   } from "@lucide/svelte";
   import { Switch } from "@skeletonlabs/skeleton-svelte";
   import { slide } from "svelte/transition";
+
+  import LabeledInput from "#lib/components/LabeledInput.svelte";
+  import { createBot } from "#lib/remotes/bot.remote.ts";
+  import toaster from "#lib/utils/toaster.ts";
 
   const { url, username, password, token } = createBot.fields;
 

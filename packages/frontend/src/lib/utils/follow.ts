@@ -1,4 +1,4 @@
-import type { RemoteLiveQuery } from "@sveltejs/kit";
+import type { RemoteLiveQuery } from "$app/server";
 
 // SvelteKit keeps a live query that ended or failed (a 401 after a logout, for example) in its cache,
 // and reading it again replays that end. Reconnect it first so a page mounted again gets live data.
