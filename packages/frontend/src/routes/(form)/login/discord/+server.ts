@@ -15,6 +15,6 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
     loginFailed("failed");
   }
 
-  const authorization = (await response.json()) as DiscordAuthorizationUrl;
-  redirect(303, authorization.url, { external: ["https://discord.com"] });
+  const { url: authorizationUrl } = (await response.json()) as DiscordAuthorizationUrl;
+  redirect(303, authorizationUrl, { external: [new URL(authorizationUrl).origin] });
 };
