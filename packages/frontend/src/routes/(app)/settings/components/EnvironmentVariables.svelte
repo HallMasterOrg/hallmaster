@@ -1,6 +1,6 @@
 <script lang="ts">
   import { EnvironmentSchema, type EnvironmentVariables } from "@hallmaster/backend/schemas";
-  import { EyeIcon, EyeOffIcon, FileUpIcon, PlusIcon, Trash2Icon } from "@lucide/svelte";
+  import { EyeIcon, EyeOffIcon, FileUpIcon, PlusIcon, TrashIcon } from "@lucide/svelte";
   import type { Attachment } from "svelte/attachments";
   import { slide } from "svelte/transition";
 
@@ -181,7 +181,7 @@
               aria-label={`Remove ${key}`}
               onclick={() => remove(index)}
             >
-              <Trash2Icon />
+              <TrashIcon />
             </button>
           </div>
 

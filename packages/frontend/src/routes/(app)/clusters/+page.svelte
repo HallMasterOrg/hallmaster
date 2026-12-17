@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Cluster } from "@hallmaster/backend/schemas";
-  import { EyeOffIcon, SquareArrowOutUpRight } from "@lucide/svelte";
+  import { EyeOffIcon, SquareArrowUpRightExitIcon } from "@lucide/svelte";
   import { Collapsible } from "@skeletonlabs/skeleton-svelte";
   import { onMount } from "svelte";
 
@@ -78,7 +78,7 @@
           <p class="text-lg font-bold">No clusters</p>
           <a href="/layout" class="btn preset-filled-primary-500 btn-sm">
             <span>Setup</span>
-            <SquareArrowOutUpRight />
+            <SquareArrowUpRightExitIcon />
           </a>
         </div>
       {/each}
