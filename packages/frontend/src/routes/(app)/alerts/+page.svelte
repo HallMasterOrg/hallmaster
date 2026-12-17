@@ -35,9 +35,9 @@
       ]}
     >
       {#if resolvedAt === undefined}
-        <BellRingIcon size={14} />
+        <BellRingIcon />
       {:else}
-        <CircleCheckIcon size={14} />
+        <CircleCheckIcon />
       {/if}
       {alertLabels[alert.kind]}
     </span>

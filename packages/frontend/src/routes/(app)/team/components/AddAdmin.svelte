@@ -1,6 +1,6 @@
 <script lang="ts">
   import { AddUserSchema } from "@hallmaster/backend/schemas";
-  import { FingerprintIcon, UserPlusIcon } from "@lucide/svelte";
+  import { FingerprintPatternIcon, UserPlusIcon } from "@lucide/svelte";
 
   import LabeledInput from "#lib/components/LabeledInput.svelte";
   import { addAdmin } from "#lib/remotes/users.remote.ts";
@@ -27,7 +27,7 @@
     <div class="grow">
       <LabeledInput
         label="Discord user ID"
-        icon={FingerprintIcon}
+        icon={FingerprintPatternIcon}
         placeholder="123456789012345678"
         inputmode="numeric"
         autocomplete="off"
@@ -38,7 +38,7 @@
     </div>
 
     <button class="btn preset-filled-primary-500 px-3 py-1.5 text-sm" disabled={!!addAdmin.pending}>
-      <UserPlusIcon size={16} />
+      <UserPlusIcon />
       Add admin
     </button>
   </div>

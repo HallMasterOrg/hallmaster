@@ -18,7 +18,7 @@
 
 <div class="flex items-center gap-1">
   <ConfirmButton
-    icon={{ icon: SaveIcon, strokeWidth: 1.5, size: 16 }}
+    icon={{ icon: SaveIcon, strokeWidth: 1.5 }}
     label="Save changes"
     class="preset-filled-primary-500 btn-sm"
     disabled={!changed || !!updateBotLayout.pending}

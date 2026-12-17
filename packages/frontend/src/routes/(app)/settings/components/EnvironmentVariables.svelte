@@ -1,6 +1,6 @@
 <script lang="ts">
   import { EnvironmentSchema, type EnvironmentVariables } from "@hallmaster/backend/schemas";
-  import { EyeIcon, EyeOffIcon, FileUpIcon, PlusIcon, Trash2Icon } from "@lucide/svelte";
+  import { EyeIcon, EyeOffIcon, FileUpIcon, PlusIcon, TrashIcon } from "@lucide/svelte";
   import type { Attachment } from "svelte/attachments";
   import { slide } from "svelte/transition";
 
@@ -122,14 +122,14 @@
         onclick={() => (shown = !shown)}
       >
         {#if shown}
-          <EyeOffIcon size={16} />
+          <EyeOffIcon />
         {:else}
-          <EyeIcon size={16} />
+          <EyeIcon />
         {/if}
       </button>
 
       <button type="button" class="btn preset-tonal btn-sm" onclick={() => file.click()}>
-        <FileUpIcon size={16} /> Import .env
+        <FileUpIcon /> Import .env
       </button>
       <input
         bind:this={file}
@@ -181,7 +181,7 @@
               aria-label={`Remove ${key}`}
               onclick={() => remove(index)}
             >
-              <Trash2Icon size={16} />
+              <TrashIcon />
             </button>
           </div>
 
@@ -195,7 +195,7 @@
 
   <footer class="flex items-center justify-between gap-2">
     <button type="button" class="btn preset-tonal btn-sm" onclick={add}>
-      <PlusIcon size={16} /> Add variable
+      <PlusIcon /> Add variable
     </button>
 
     <div class="flex gap-2">
