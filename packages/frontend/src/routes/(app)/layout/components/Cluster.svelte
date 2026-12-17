@@ -36,14 +36,14 @@
     {#if cluster.state !== "deleted"}
       <div class="flex gap-1">
         <button
-          class="btn-icon btn-icon-sm transition-colors hover:bg-surface-100-900 hover:text-error-800-200"
+          class="btn-icon transition-colors btn-icon-sm hover:bg-surface-100-900 hover:text-error-800-200"
           aria-label="Remove the cluster"
           onclick={() => layout.remove(index)}
         >
           <MinusIcon />
         </button>
         <button
-          class="btn-icon btn-icon-sm transition-colors hover:bg-surface-100-900"
+          class="btn-icon transition-colors btn-icon-sm hover:bg-surface-100-900"
           aria-label="Duplicate the cluster"
           onclick={() => layout.add(cluster.current.size)}
         >

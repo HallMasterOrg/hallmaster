@@ -1,13 +1,13 @@
 diff --git a/lib/svelte/ListItem.svelte b/lib/svelte/ListItem.svelte
-index 922c2d3b48ad62d14868c69ac9b0945f2cddbb0b..6a4ac5cc35a915854f1d2779a1c6857318ce9e69 100644
+index c53e51b1d371def4dcc442a01c610a3dc661001d..db097ab62eb4a425c2109bb9b1b6f223aa2aea61 100644
 --- a/lib/svelte/ListItem.svelte
 +++ b/lib/svelte/ListItem.svelte
-@@ -42,7 +42,7 @@
+@@ -46,7 +46,7 @@
  
    let style: string = $derived.by(() => {
      const _style: Record<string, string | undefined> = {
 -      contain: "layout style",
 +      contain: "style",
-       position: "absolute",
+       "overflow-anchor": "none", // https://drafts.csswg.org/css-scroll-anchoring/#candidate-examination
+       position: hide && isSSR ? undefined : "absolute",
        [horizontal ? "height" : "width"]: "100%",
-       [horizontal ? "top" : "left"]: "0px",

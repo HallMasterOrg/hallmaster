@@ -29,7 +29,7 @@
     {/each}
 
     <button
-      class="btn flex aspect-video rounded-lg bg-surface-50-950 btn-lg text-surface-700-300 hover:text-primary-700-300"
+      class="btn flex aspect-video rounded-lg bg-surface-50-950 text-surface-700-300 btn-lg hover:text-primary-700-300"
       aria-label="Add a cluster"
       onclick={() => layout.add()}
     >
