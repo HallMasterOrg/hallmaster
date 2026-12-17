@@ -1,7 +1,8 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import { isLoginError, loginErrors } from "$lib/loginErrors";
   import { ChevronRightIcon, TriangleAlertIcon } from "@lucide/svelte";
+
+  import { isLoginError, loginErrors } from "#lib/loginErrors.ts";
 
   let error = $derived(page.url.searchParams.get("error"));
 </script>

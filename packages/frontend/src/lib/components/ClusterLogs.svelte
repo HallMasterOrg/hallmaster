@@ -1,12 +1,13 @@
 <script lang="ts">
-  import { getClusterLogs, getClusterLogsLive } from "$lib/remotes/clusters.remote";
-  import follow from "$lib/utils/follow";
-  import handleLiveError from "$lib/utils/handleLiveError";
   import type { Cluster, ClusterLogs } from "@hallmaster/backend/schemas";
   import { Progress } from "@skeletonlabs/skeleton-svelte";
   import { onMount } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
   import { fade } from "svelte/transition";
+
+  import { getClusterLogs, getClusterLogsLive } from "#lib/remotes/clusters.remote.ts";
+  import follow from "#lib/utils/follow.ts";
+  import handleLiveError from "#lib/utils/handleLiveError.ts";
 
   import BoundaryFailed from "./BoundaryFailed.svelte";
   import ReversedVirtualList from "./ReversedVirtualList.svelte";

@@ -1,6 +1,6 @@
 <script lang="ts">
+  import type { RemoteLiveQuery } from "$app/server";
   import { RefreshCcw } from "@lucide/svelte";
-  import type { RemoteLiveQuery } from "@sveltejs/kit";
   import type { HTMLAttributes } from "svelte/elements";
 
   interface Props extends HTMLAttributes<HTMLButtonElement> {

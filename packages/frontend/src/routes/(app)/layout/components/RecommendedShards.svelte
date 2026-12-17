@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { getRecommendedShards } from "$lib/remotes/bot.remote";
   import { InfoIcon, RotateCcwIcon } from "@lucide/svelte";
   import { Portal, Tooltip } from "@skeletonlabs/skeleton-svelte";
+
+  import { getRecommendedShards } from "#lib/remotes/bot.remote.ts";
 </script>
 
 <Tooltip>

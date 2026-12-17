@@ -1,6 +1,7 @@
 <script lang="ts">
-  import DiscordLogin from "$lib/components/DiscordLogin.svelte";
   import { BotIcon } from "@lucide/svelte";
+
+  import DiscordLogin from "#lib/components/DiscordLogin.svelte";
 </script>
 
 <div class="card preset-filled-surface-100-900">

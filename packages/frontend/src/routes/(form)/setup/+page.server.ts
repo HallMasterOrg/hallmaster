@@ -1,5 +1,6 @@
-import { getStatus, hasSession } from "$lib/server/status";
 import { redirect } from "@sveltejs/kit";
+
+import { getStatus, hasSession } from "#lib/server/status.ts";
 
 import type { PageServerLoad } from "./$types";
 

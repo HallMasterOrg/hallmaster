@@ -1,5 +1,5 @@
+import { API_URL } from "$app/env/private";
 import { command, form, getRequestEvent, query } from "$app/server";
-import { env } from "$env/dynamic/private";
 import {
   ContainerImageSchema,
   CreateBotSchema,
@@ -25,7 +25,7 @@ export const createBot = form(
       Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
     };
 
-    const botResponse = await fetch(new URL("/api/bot", env.API_URL), {
+    const botResponse = await fetch(new URL("/api/bot", API_URL), {
       method: "POST",
       headers,
       body: JSON.stringify({ token }),
@@ -45,7 +45,7 @@ export const createBot = form(
         return error(500, "An error occurred");
     }
 
-    const imageResponse = await fetch(new URL("/api/bot/container-image", env.API_URL), {
+    const imageResponse = await fetch(new URL("/api/bot/container-image", API_URL), {
       method: "POST",
       headers,
       body: JSON.stringify(containerImage),
@@ -69,7 +69,7 @@ export const createBot = form(
 );
 
 export const getBot = query<Bot>(async () => {
-  const response = await fetch(new URL("/api/bot", env.API_URL), {
+  const response = await fetch(new URL("/api/bot", API_URL), {
     method: "GET",
     headers: {
       "Content-Type": "application/json",
@@ -92,7 +92,7 @@ export const getBot = query<Bot>(async () => {
 });
 
 export const getBotProfile = query<BotDiscordProfile>(async () => {
-  const response = await fetch(new URL("/api/bot/profile", env.API_URL), {
+  const response = await fetch(new URL("/api/bot/profile", API_URL), {
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
@@ -116,7 +116,7 @@ export const getBotProfile = query<BotDiscordProfile>(async () => {
 });
 
 export const getContainerImage = query<Omit<ContainerImage, "password">>(async () => {
-  const response = await fetch(new URL("/api/bot/container-image", env.API_URL), {
+  const response = await fetch(new URL("/api/bot/container-image", API_URL), {
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
@@ -138,7 +138,7 @@ export const getContainerImage = query<Omit<ContainerImage, "password">>(async (
 });
 
 export const getEnvironment = query<Environment>(async () => {
-  const response = await fetch(new URL("/api/bot/environment", env.API_URL), {
+  const response = await fetch(new URL("/api/bot/environment", API_URL), {
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
@@ -160,7 +160,7 @@ export const getEnvironment = query<Environment>(async () => {
 });
 
 export const getRecommendedShards = query<RecommendedShards["shards"]>(async () => {
-  const response = await fetch(new URL("/api/bot/recommended-shards", env.API_URL), {
+  const response = await fetch(new URL("/api/bot/recommended-shards", API_URL), {
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
@@ -184,7 +184,7 @@ export const getRecommendedShards = query<RecommendedShards["shards"]>(async () 
 });
 
 export const updateBotToken = form(CreateBotSchema, async (payload) => {
-  const response = await fetch(new URL("/api/bot", env.API_URL), {
+  const response = await fetch(new URL("/api/bot", API_URL), {
     method: "PUT",
     headers: {
       "Content-Type": "application/json",
@@ -212,7 +212,7 @@ export const updateBotToken = form(CreateBotSchema, async (payload) => {
 });
 
 export const updateBotImage = form(ContainerImageSchema, async (payload) => {
-  const response = await fetch(new URL("/api/bot/container-image", env.API_URL), {
+  const response = await fetch(new URL("/api/bot/container-image", API_URL), {
     method: "PUT",
     headers: {
       "Content-Type": "application/json",
@@ -240,7 +240,7 @@ export const updateBotImage = form(ContainerImageSchema, async (payload) => {
 });
 
 export const updateEnvironment = form(EnvironmentSchema.partial(), async ({ variables = [] }) => {
-  const response = await fetch(new URL("/api/bot/environment", env.API_URL), {
+  const response = await fetch(new URL("/api/bot/environment", API_URL), {
     method: "PUT",
     headers: {
       "Content-Type": "application/json",
@@ -268,7 +268,7 @@ export const updateEnvironment = form(EnvironmentSchema.partial(), async ({ vari
 });
 
 export const updateBotLayout = command(UpdateClustersSchema, async (payload) => {
-  const response = await fetch(new URL("/api/clusters", env.API_URL), {
+  const response = await fetch(new URL("/api/clusters", API_URL), {
     method: "PUT",
     headers: {
       "Content-Type": "application/json",

@@ -1,12 +1,13 @@
 <script lang="ts">
-  import { getEnvironment, updateEnvironment } from "$lib/remotes/bot.remote";
-  import parseDotenv from "$lib/utils/parseDotenv";
-  import toaster from "$lib/utils/toaster";
-  import toastError from "$lib/utils/toastError";
   import { EnvironmentSchema, type EnvironmentVariables } from "@hallmaster/backend/schemas";
   import { EyeIcon, EyeOffIcon, FileUpIcon, PlusIcon, Trash2Icon } from "@lucide/svelte";
   import type { Attachment } from "svelte/attachments";
   import { slide } from "svelte/transition";
+
+  import { getEnvironment, updateEnvironment } from "#lib/remotes/bot.remote.ts";
+  import parseDotenv from "#lib/utils/parseDotenv.ts";
+  import toaster from "#lib/utils/toaster.ts";
+  import toastError from "#lib/utils/toastError.ts";
 
   const environment = getEnvironment();
   const form = updateEnvironment.preflight(EnvironmentSchema.partial());
@@ -67,7 +68,7 @@
     ];
 
     load(merged);
-    void form.validate({ includeUntouched: true, preflightOnly: true });
+    void form.validate({ all: true, preflightOnly: true });
     toaster.info({
       title: `${imported.length} variable${imported.length === 1 ? "" : "s"} added`,
       description: "Save to keep them",

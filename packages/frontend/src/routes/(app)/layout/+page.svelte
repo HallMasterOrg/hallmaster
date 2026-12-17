@@ -1,8 +1,9 @@
 <script lang="ts">
-  import BoundaryFailed from "$lib/components/BoundaryFailed.svelte";
-  import { getClusters } from "$lib/remotes/clusters.remote";
-  import { LayoutManager } from "$lib/utils/LayoutManager.svelte";
   import { PlusIcon } from "@lucide/svelte";
+
+  import BoundaryFailed from "#lib/components/BoundaryFailed.svelte";
+  import { getClusters } from "#lib/remotes/clusters.remote.ts";
+  import { LayoutManager } from "#lib/utils/LayoutManager.svelte.ts";
 
   import Actions from "./components/Actions.svelte";
   import Cluster from "./components/Cluster.svelte";

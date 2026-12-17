@@ -1,13 +1,14 @@
 <script lang="ts">
-  import LiveAreaChart from "$lib/components/LiveAreaChart.svelte";
-  import Widget from "$lib/components/Widget.svelte";
-  import { getClusterStatsLive } from "$lib/remotes/clusters.remote";
-  import follow from "$lib/utils/follow";
-  import formatBytes from "$lib/utils/formatBytes";
-  import handleLiveError from "$lib/utils/handleLiveError";
   import type { Cluster, ClusterStats } from "@hallmaster/backend/schemas";
   import { MemoryStickIcon } from "@lucide/svelte";
   import { onMount } from "svelte";
+
+  import LiveAreaChart from "#lib/components/LiveAreaChart.svelte";
+  import Widget from "#lib/components/Widget.svelte";
+  import { getClusterStatsLive } from "#lib/remotes/clusters.remote.ts";
+  import follow from "#lib/utils/follow.ts";
+  import formatBytes from "#lib/utils/formatBytes.ts";
+  import handleLiveError from "#lib/utils/handleLiveError.ts";
 
   interface Props {
     id: Cluster["id"];

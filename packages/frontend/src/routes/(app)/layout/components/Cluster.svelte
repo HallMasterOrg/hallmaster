@@ -1,7 +1,8 @@
 <script lang="ts">
-  import Widget from "$lib/components/Widget.svelte";
-  import { LayoutManager } from "$lib/utils/LayoutManager.svelte";
   import { ContainerIcon, CopyIcon, MinusIcon, PlusIcon } from "@lucide/svelte";
+
+  import Widget from "#lib/components/Widget.svelte";
+  import { LayoutManager } from "#lib/utils/LayoutManager.svelte.ts";
 
   import Shard from "./Shard.svelte";
 

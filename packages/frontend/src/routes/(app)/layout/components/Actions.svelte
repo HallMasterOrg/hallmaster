@@ -1,10 +1,11 @@
 <script lang="ts">
-  import ConfirmButton from "$lib/components/ConfirmButton.svelte";
-  import { updateBotLayout } from "$lib/remotes/bot.remote";
-  import type { LayoutManager } from "$lib/utils/LayoutManager.svelte";
-  import toaster from "$lib/utils/toaster";
-  import toastError from "$lib/utils/toastError";
   import { SaveIcon } from "@lucide/svelte";
+
+  import ConfirmButton from "#lib/components/ConfirmButton.svelte";
+  import { updateBotLayout } from "#lib/remotes/bot.remote.ts";
+  import type { LayoutManager } from "#lib/utils/LayoutManager.svelte.ts";
+  import toaster from "#lib/utils/toaster.ts";
+  import toastError from "#lib/utils/toastError.ts";
 
   interface Props {
     layout?: LayoutManager;

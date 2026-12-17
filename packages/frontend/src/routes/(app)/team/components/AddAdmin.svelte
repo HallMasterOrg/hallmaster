@@ -1,10 +1,11 @@
 <script lang="ts">
-  import LabeledInput from "$lib/components/LabeledInput.svelte";
-  import { addAdmin } from "$lib/remotes/users.remote";
-  import toaster from "$lib/utils/toaster";
-  import toastError from "$lib/utils/toastError";
   import { AddUserSchema } from "@hallmaster/backend/schemas";
   import { FingerprintIcon, UserPlusIcon } from "@lucide/svelte";
+
+  import LabeledInput from "#lib/components/LabeledInput.svelte";
+  import { addAdmin } from "#lib/remotes/users.remote.ts";
+  import toaster from "#lib/utils/toaster.ts";
+  import toastError from "#lib/utils/toastError.ts";
 
   let issues = $derived(addAdmin.fields.id.issues());
 </script>
