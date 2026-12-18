@@ -10,9 +10,11 @@ import env from "#lib/env";
 import type { BotDiscordProfile } from "#schemas/bot.schema";
 import {
   DiscordAccessTokenSchema,
+  DiscordApplicationSchema,
   DiscordGatewayBotSchema,
   DiscordUserSchema,
   type DiscordGatewayBot,
+  type DiscordTeamMember,
   type DiscordUser,
 } from "#schemas/discord.schema";
 
@@ -103,6 +105,16 @@ export default class DiscordService {
     return await this.botRequest(`/users/${id}`, token, DiscordUserSchema, {
       404: new BadRequestException({ message: "No Discord user has this ID" }),
     });
+  }
+
+  public static async getTeamMembers(token: string): Promise<DiscordTeamMember[] | null> {
+    const { team } = await this.botRequest(
+      "/oauth2/applications/@me",
+      token,
+      DiscordApplicationSchema,
+    );
+
+    return team?.members ?? null;
   }
 
   public static authorizationUrl(redirectUri: string, state: string) {
