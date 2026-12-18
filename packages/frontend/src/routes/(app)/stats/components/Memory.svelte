@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { ClustersStats } from "@hallmaster/backend/schemas";
   import { MemoryStickIcon } from "@lucide/svelte";
   import { onMount, type ComponentProps } from "svelte";
 
@@ -15,10 +14,10 @@
   onMount(() => {
     let unmounted = false;
     (async () => {
-      for await (const { date, ...stats } of follow(getClustersStatsLive({ interval: 1 }))) {
+      for await (const { date, stats } of follow(getClustersStatsLive({ interval: 1 }))) {
         if (unmounted) break;
         value = Object.fromEntries(
-          Object.entries(stats as ClustersStats).map(([key, { memory }]) => [
+          Object.entries(stats).map(([key, { memory }]) => [
             `Cluster ${key.padStart(2, "0")}`,
             { date, value: memory.usage },
           ]),
@@ -29,7 +28,7 @@
     return () => (unmounted = true);
   });
 
-  let sum = $derived.by<ClustersStats[number]["memory"]["usage"]>(() => {
+  let sum = $derived.by(() => {
     if (!value) return 0;
 
     return Object.values(value).reduce((acc, { value }) => acc + value, 0);

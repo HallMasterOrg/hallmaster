@@ -50,12 +50,9 @@ export const updateBotToken = form(CreateBotSchema, async (json) => {
 });
 
 export const updateBotImage = form(ContainerImageSchema, async (json) => {
-  // The update route types `username` as optional, the read route as possibly undefined.
-  const { url, username } = await unwrap(
-    api().api.bot["container-image"].$put({ json }),
-    botRequired,
+  getContainerImage().set(
+    await unwrap(api().api.bot["container-image"].$put({ json }), botRequired),
   );
-  getContainerImage().set({ url, username });
   await getOutdatedClusters().refresh();
 });
 

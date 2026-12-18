@@ -132,7 +132,7 @@ export const getClustersStatsLive = query.live(
 
     // @ts-ignore svelte-check false positive
     for await (const chunk of stream.values()) {
-      yield { ...(JSON.parse(chunk.data) as ClustersStats), date: new Date() };
+      yield { stats: JSON.parse(chunk.data) as ClustersStats, date: new Date() };
     }
   },
 );
