@@ -260,6 +260,30 @@ describe("alerts", () => {
   });
 });
 
+describe("monitoring", () => {
+  // The memory widgets show "(0 Bytes)" until the first sample arrives.
+  const memorySample = /\(\d+(\.\d+)? (KB|MB|GB)\)/;
+
+  it("streams the logs and stats of a cluster", async () => {
+    await page.goto("/clusters");
+    await clusterRow(page, 0)
+      .getByRole("button", { name: /running/ })
+      .click();
+
+    await visible(page.getByText("start worker process").first());
+    await visible(page.getByText(memorySample));
+  });
+
+  it("streams the stats of every cluster and shows their history", async () => {
+    await page.goto("/stats");
+    await visible(page.getByText(memorySample));
+
+    await page.getByRole("link", { name: "1h" }).click();
+    await page.waitForURL("**/stats?range=1h");
+    await visible(page.getByText(/^\(peak /).first());
+  });
+});
+
 describe("redeploy", () => {
   it("gives the saved variables to the running clusters", async () => {
     await page.goto("/settings");

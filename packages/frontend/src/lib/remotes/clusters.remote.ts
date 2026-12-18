@@ -1,78 +1,57 @@
-import { API_URL } from "$app/env/private";
-import { command, getRequestEvent, query } from "$app/server";
+import { command, query } from "$app/server";
 import {
   ClusterIdSchema,
   ClusterLogsQuerySchema,
   ClusterStatsHistoryRangeSchema,
   SseIntervalQuerySchema,
-  type ApiError,
   type Cluster,
   type ClusterLogs,
   type ClusterStats,
   type ClustersStats,
-  type ClustersStatsHistory,
 } from "@hallmaster/backend/schemas";
 import { error, redirect } from "@sveltejs/kit";
 import { EventSourceParserStream, type EventSourceMessage } from "eventsource-parser/stream";
+import type { ClientResponse } from "hono/client";
 
+import { api, unwrap } from "#lib/server/api.ts";
 import BatchStream from "#lib/utils/BatchStream.ts";
 
-async function clusterAction(
-  id: Cluster["id"],
-  action: "start" | "stop" | "restart",
-): Promise<void> {
-  const response = await fetch(new URL(`/api/clusters/${id}/${action}`, API_URL), {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
-    },
-  });
+type ClusterAction = "start" | "stop" | "restart";
 
-  switch (response.status) {
-    case 200:
-      return await getClusters().refresh();
-    case 401:
-      return error(401, "Unauthorized");
-    case 404:
-      return error(404, "Cluster not found");
-    case 424:
-      return error(424, ((await response.json()) as ApiError).message);
-
-    default:
-      console.error(await response.text());
-      return error(500, "An error occurred");
-  }
+function runAction(id: Cluster["id"], action: ClusterAction) {
+  return unwrap(
+    api().api.clusters[":id"][":action{(?:start|stop|restart)}"].$post({
+      param: { id: String(id), action },
+    }),
+  );
 }
 
-async function clustersBatchAction<I = Cluster["id"]>(
-  ids: I[],
-  action: "start" | "stop" | "restart",
-): Promise<(arg: I, index: number) => unknown> {
-  const promises = await Promise.all(
-    ids.map((id) =>
-      fetch(new URL(`/api/clusters/${String(id)}/${action}`, API_URL), {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
-        },
-      }),
-    ),
-  );
+// Server-sent events of a live route: a failed response is unwrapped (and throws) like any other call.
+async function events(response: Promise<ClientResponse<unknown>>) {
+  const res = await response;
+  if (!res.ok) {
+    await unwrap(res);
+  }
+  if (!res.body) {
+    console.error(res.status, await res.text());
+    return error(500, "An error occurred");
+  }
 
-  return (_, index) => {
-    const response = promises[index];
+  return res.body.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream());
+}
 
-    switch (response.status) {
-      case 200:
-        return;
-      case 401:
-        return redirect(303, "/login");
-      case 404:
-        return error(404, "Cluster not found");
+async function clusterAction(id: Cluster["id"], action: ClusterAction) {
+  await runAction(id, action);
+  await getClusters().refresh();
+}
 
-      default:
-        void response.text().then(console.error);
-        return error(500, "An error occurred");
+async function clustersBatchAction(ids: Cluster["id"][], action: ClusterAction) {
+  const results = await Promise.allSettled(ids.map((id) => runAction(id, action)));
+
+  return (_: Cluster["id"], index: number) => {
+    const result = results[index];
+    if (result.status === "rejected") {
+      throw result.reason;
     }
   };
 }
@@ -91,234 +70,69 @@ export const stopCluster = command(ClusterIdSchema, async (id) => await clusterA
 
 export const getClusterLogs = query(
   ClusterLogsQuerySchema.extend({ id: ClusterIdSchema }),
-  async ({ id }): Promise<ClusterLogs> => {
-    const response = await fetch(new URL(`/api/clusters/${id}/logs`, API_URL), {
-      headers: {
-        Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
-      },
-    });
-
-    switch (response.status) {
-      case 200:
-        return (await response.json()) as ClusterLogs;
-      case 401:
-        return redirect(303, "/login");
-      case 404:
-        return error(404, "Cluster not found");
-
-      default:
-        console.error(await response.text());
-        return error(500, "An error occurred");
-    }
-  },
+  async ({ id }) =>
+    unwrap(api().api.clusters[":id"].logs.$get({ param: { id: String(id) }, query: {} }), {
+      401: () => redirect(303, "/login"),
+    }),
 );
 
 export const getClusterLogsLive = query.live(ClusterIdSchema, async function* (id) {
-  const response = await fetch(new URL(`/api/clusters/${id}/logs/sse`, API_URL), {
-    headers: {
-      Accept: "text/event-stream",
-      Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
-    },
-  });
+  const stream = await events(
+    api().api.clusters[":id"].logs.sse.$get({ param: { id: String(id) } }),
+  );
+  const chunks = stream.pipeThrough(new BatchStream()); // @ts-ignore svelte-check false positive
 
-  switch (response.status) {
-    case 200: {
-      if (!response.body) {
-        console.error(await response.text());
-        return error(500, "An error occurred");
-      }
-
-      const chunks = response.body
-        .pipeThrough(new TextDecoderStream())
-        .pipeThrough(new EventSourceParserStream())
-        .pipeThrough(new BatchStream()) // @ts-ignore svelte-check false positive
-        .values();
-
-      for await (const chunk of chunks) {
-        yield chunk.map(({ data }: EventSourceMessage) => JSON.parse(data)) as ClusterLogs;
-      }
-      return;
-    }
-    case 401:
-      return error(401, "Unauthorized");
-    case 404:
-      return error(404, "Cluster not found");
-
-    default:
-      console.error(await response.text());
-      return error(500, "An error occurred");
+  for await (const chunk of chunks.values()) {
+    yield chunk.map(({ data }: EventSourceMessage) => JSON.parse(data)) as ClusterLogs;
   }
 });
 
 export const getClusterStatsLive = query.live(ClusterIdSchema, async function* (id) {
-  const response = await fetch(new URL(`/api/clusters/${id}/stats/sse`, API_URL), {
-    headers: {
-      Accept: "text/event-stream",
-      Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
-    },
-  });
+  const stream = await events(
+    api().api.clusters[":id"].stats.sse.$get({ param: { id: String(id) } }),
+  );
 
-  switch (response.status) {
-    case 200: {
-      if (!response.body) {
-        console.error(await response.text());
-        return error(500, "An error occurred");
-      }
-
-      const chunks = response.body
-        .pipeThrough(new TextDecoderStream())
-        .pipeThrough(new EventSourceParserStream()) // @ts-ignore svelte-check false positive
-        .values();
-
-      for await (const chunk of chunks)
-        yield { ...(JSON.parse(chunk.data) as ClusterStats), date: new Date() };
-
-      return;
-    }
-    case 400:
-      return error(400, "Cluster is not running");
-    case 401:
-      return error(401, "Unauthorized");
-    case 404:
-      return error(404, "Cluster not found");
-
-    default:
-      console.error(await response.text());
-      return error(500, "An error occurred");
+  // @ts-ignore svelte-check false positive
+  for await (const chunk of stream.values()) {
+    yield { ...(JSON.parse(chunk.data) as ClusterStats), date: new Date() };
   }
 });
 
-export const getClusters = query(async (): Promise<Cluster[]> => {
-  const response = await fetch(new URL("/api/clusters", API_URL), {
-    headers: {
-      Accept: "application/json",
-      Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
-    },
+export const getClusters = query(async () => {
+  const clusters = await unwrap(api().api.clusters.$get(), {
+    401: () => redirect(303, "/login"),
   });
 
-  switch (response.status) {
-    case 200: {
-      const clusters: Cluster[] = await response.json();
-      return clusters.sort((a, b) => a.id - b.id);
-    }
-    case 401:
-      return redirect(303, "/login");
-
-    default:
-      console.error(await response.text());
-      return error(500, "An error occurred");
-  }
+  return clusters.sort((a, b) => a.id - b.id);
 });
 
-export const getOutdatedClusters = query(async (): Promise<Cluster["id"][]> => {
-  const response = await fetch(new URL("/api/clusters/outdated", API_URL), {
-    headers: {
-      Accept: "application/json",
-      Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
-    },
-  });
+export const getOutdatedClusters = query(async () =>
+  unwrap(api().api.clusters.outdated.$get(), { 401: (): Cluster["id"][] => [] }),
+);
 
-  switch (response.status) {
-    case 200:
-      return response.json();
-    case 401:
-      return [];
-
-    default:
-      console.error(await response.text());
-      return error(500, "An error occurred");
-  }
-});
-
-export const getClustersStatsHistory = query(
-  ClusterStatsHistoryRangeSchema,
-  async (range): Promise<ClustersStatsHistory | null> => {
-    const response = await fetch(new URL(`/api/clusters/stats/history?range=${range}`, API_URL), {
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
-      },
-    });
-
-    switch (response.status) {
-      case 200:
-        return response.json();
-      case 401:
-        return null;
-
-      default:
-        console.error(await response.text());
-        return error(500, "An error occurred");
-    }
-  },
+export const getClustersStatsHistory = query(ClusterStatsHistoryRangeSchema, async (range) =>
+  unwrap(api().api.clusters.stats.history.$get({ query: { range } }), { 401: () => null }),
 );
 
 export const getClustersLive = query.live(async function* () {
-  const response = await fetch(new URL("/api/clusters/sse", API_URL), {
-    headers: {
-      Accept: "text/event-stream",
-      Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
-    },
-  });
+  const stream = await events(api().api.clusters.sse.$get({ query: {} }));
 
-  switch (response.status) {
-    case 200: {
-      if (!response.body) {
-        console.error(await response.text());
-        return error(500, "An error occurred");
-      }
-
-      const chunks = response.body
-        .pipeThrough(new TextDecoderStream())
-        .pipeThrough(new EventSourceParserStream()) // @ts-ignore svelte-check false positive
-        .values();
-
-      for await (const clusters of chunks)
-        yield (JSON.parse(clusters.data) as Cluster[]).sort((a, b) => a.id - b.id);
-      return;
-    }
-    case 401:
-      return error(401, "Unauthorized");
-
-    default:
-      console.error(await response.text());
-      return error(500, "An error occurred");
+  // @ts-ignore svelte-check false positive
+  for await (const chunk of stream.values()) {
+    yield (JSON.parse(chunk.data) as Cluster[]).sort((a, b) => a.id - b.id);
   }
 });
 
 export const getClustersStatsLive = query.live(
   SseIntervalQuerySchema,
   async function* ({ interval }) {
-    const response = await fetch(new URL(`/api/clusters/stats/sse?interval=${interval}`, API_URL), {
-      headers: {
-        Accept: "text/event-stream",
-        Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
-      },
-    });
+    const stream = await events(
+      api().api.clusters.stats.sse.$get({ query: { interval: String(interval) } }),
+    );
 
-    switch (response.status) {
-      case 200: {
-        if (!response.body) {
-          console.error(await response.text());
-          return error(500, "An error occurred");
-        }
-
-        const chunks = response.body
-          .pipeThrough(new TextDecoderStream())
-          .pipeThrough(new EventSourceParserStream()) // @ts-ignore svelte-check false positive
-          .values();
-
-        for await (const chunk of chunks)
-          yield { ...(JSON.parse(chunk.data) as ClustersStats), date: new Date() };
-
-        return;
-      }
-      case 401:
-        return error(401, "Unauthorized");
-
-      default:
-        console.error(await response.text());
-        return error(500, "An error occurred");
+    // @ts-ignore svelte-check false positive
+    for await (const chunk of stream.values()) {
+      yield { ...(JSON.parse(chunk.data) as ClustersStats), date: new Date() };
     }
   },
 );
