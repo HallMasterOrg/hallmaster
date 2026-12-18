@@ -43,7 +43,7 @@ const authMiddlewares = [
     c.set("user", user);
     await next();
   }),
-];
+] as const;
 
 export const ownerOnly = [
   describeRoute({

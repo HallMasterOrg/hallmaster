@@ -24,6 +24,10 @@ jobs:
       - name: Install dependencies
         run: pnpm --filter @hallmaster/frontend... install --frozen-lockfile --prefer-offline
 
+      # The frontend type-checks the backend's AppType, which imports the generated Prisma client.
+      - name: Generate Prisma types
+        run: pnpm --filter=@hallmaster/backend prisma:generate
+
       - parallel:
         - name: Check
           run: pnpm --filter @hallmaster/frontend run check --fail-on-warnings

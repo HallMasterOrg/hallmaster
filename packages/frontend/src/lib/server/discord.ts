@@ -1,4 +1,4 @@
-import { redirect, type Cookies } from "@sveltejs/kit";
+import { isHttpError, redirect, type Cookies } from "@sveltejs/kit";
 
 import type { LoginError } from "#lib/loginErrors.ts";
 
@@ -25,4 +25,18 @@ export function consumeState(cookies: Cookies) {
 
 export function loginFailed(error: LoginError): never {
   redirect(303, `/login?error=${error}`);
+}
+
+// Any API failure that `unwrap` did not override ends the login with the generic error.
+export async function orLoginFailed<T>(body: Promise<T>) {
+  return body.catch((e: unknown) => {
+    if (isHttpError(e)) {
+      // `unwrap` already logged the failures it turned into a 500.
+      if (e.status !== 500) {
+        console.error(e.status, e.body.message);
+      }
+      loginFailed("failed");
+    }
+    throw e;
+  });
 }

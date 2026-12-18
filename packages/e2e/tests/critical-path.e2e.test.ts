@@ -126,6 +126,39 @@ describe("onboarding", () => {
     await stranger.context().close();
   });
 
+  it("ends the login with the generic error when the backend refuses the Discord code", async () => {
+    const unknown = await newPage(browser);
+    // An account the fake Discord does not know: it sends back an empty code.
+    await useDiscordAccount(unknown, { id: "1" });
+
+    await unknown.goto("/login");
+    await discordLogin(unknown).click();
+
+    await unknown.waitForURL("**/login?error=failed");
+    await visible(unknown.getByText("Discord authentication failed, please try again"));
+    await unknown.context().close();
+  });
+
+  it("shows Discord's reason when the bot token is refused", async () => {
+    await page.getByLabel("Container image url").fill(CONTAINER_IMAGE);
+    await page.getByLabel("Bot token").fill(`${BOT_TOKEN}.wrong`);
+    await page.getByRole("button", { name: "Register bot" }).click();
+
+    await visible(page.getByText("Invalid Discord bot token"));
+    expect(new URL(page.url()).pathname).toBe("/setup");
+  });
+
+  it("shows Docker's reason when the container image cannot be pulled", async () => {
+    // Nothing listens on port 1, so the pull fails after the bot itself is registered.
+    await page.getByLabel("Container image url").fill("127.0.0.1:1/missing:latest");
+    await page.getByLabel("Bot token").fill(BOT_TOKEN);
+    await page.getByRole("button", { name: "Register bot" }).click();
+
+    await visible(page.getByText(/^Docker Engine API returned/));
+    expect(new URL(page.url()).pathname).toBe("/setup");
+  });
+
+  // The bot already exists from the previous step: the setup carries on with the image.
   it("registers the bot", async () => {
     await page.getByLabel("Container image url").fill(CONTAINER_IMAGE);
     await page.getByLabel("Bot token").fill(BOT_TOKEN);
@@ -260,6 +293,30 @@ describe("alerts", () => {
   });
 });
 
+describe("monitoring", () => {
+  // The memory widgets show "(0 Bytes)" until the first sample arrives.
+  const memorySample = /\(\d+(\.\d+)? (KB|MB|GB)\)/;
+
+  it("streams the logs and stats of a cluster", async () => {
+    await page.goto("/clusters");
+    await clusterRow(page, 0)
+      .getByRole("button", { name: /running/ })
+      .click();
+
+    await visible(page.getByText("start worker process").first());
+    await visible(page.getByText(memorySample));
+  });
+
+  it("streams the stats of every cluster and shows their history", async () => {
+    await page.goto("/stats");
+    await visible(page.getByText(memorySample));
+
+    await page.getByRole("link", { name: "1h" }).click();
+    await page.waitForURL("**/stats?range=1h");
+    await visible(page.getByText(/^\(peak /).first());
+  });
+});
+
 describe("redeploy", () => {
   it("gives the saved variables to the running clusters", async () => {
     await page.goto("/settings");
@@ -344,6 +401,21 @@ describe("expired session", () => {
     await page.waitForURL("**/clusters");
     await visible(clusterRow(page, 1).getByText("running", { exact: true }));
   });
+
+  it("sends the user to the login page when a batched cluster action is refused", async () => {
+    await page.getByLabel("select-cluster-1").check();
+    await page.context().clearCookies({ name: "token" });
+    await page.getByRole("button", { name: /^stop$/i }).click();
+
+    await page.waitForURL("**/login");
+  });
+
+  it("logs back in after the refused batch and finds the cluster still running", async () => {
+    await discordLogin(page).click();
+
+    await page.waitForURL("**/clusters");
+    await visible(clusterRow(page, 1).getByText("running", { exact: true }));
+  });
 });
 
 describe("admins", () => {
@@ -359,6 +431,13 @@ describe("admins", () => {
     await page.getByRole("button", { name: "Add admin" }).click();
 
     await visible(adminRow(page, STRANGER).getByText("Admin", { exact: true }));
+  });
+
+  it("shows the backend's reason when the account is already an admin", async () => {
+    await page.getByLabel("Discord user ID").fill(STRANGER.id);
+    await page.getByRole("button", { name: "Add admin" }).click();
+
+    await visible(page.getByText("This Discord account can already log in"));
   });
 
   it("lets the new admin log in without managing the admins", async () => {

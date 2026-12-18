@@ -33,6 +33,7 @@
     "es-toolkit": "^1.49.0",
     "eventsource-parser": "^3.0.8",
     "globals": "^16.5.0",
+    "hono": "^4.13.9",
     "layerchart": "2.17.0",
     "oxfmt": "^0.57.0",
     "oxlint": "^1.72.0",
