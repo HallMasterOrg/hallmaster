@@ -13,8 +13,10 @@ import {
   BOT_TOKEN,
   DISCORD_CLIENT,
   OWNER,
+  READ_ONLY_TEAMMATE,
   RECOMMENDED_SHARDS,
   STRANGER,
+  TEAMMATE,
 } from "./fixtures";
 
 declare module "vitest" {
@@ -152,6 +154,28 @@ async function answerDiscord(request: IncomingMessage, response: ServerResponse)
       }
 
       reply(200, user);
+      return;
+    }
+    case "GET /api/v10/oauth2/applications/@me": {
+      if (authorization !== `Bot ${BOT_TOKEN}`) {
+        reply(401, { message: "401: Unauthorized", code: 0 });
+        return;
+      }
+
+      const member = (user: typeof OWNER, role: string) => ({ user, membership_state: 2, role });
+      reply(200, {
+        id: BOT_ID,
+        name: BOT_PROFILE.username,
+        team: {
+          id: "1",
+          members: [
+            member(OWNER, "admin"),
+            member(STRANGER, "admin"),
+            member(TEAMMATE, "developer"),
+            member(READ_ONLY_TEAMMATE, "read_only"),
+          ],
+        },
+      });
       return;
     }
     case "GET /api/v10/gateway/bot":
