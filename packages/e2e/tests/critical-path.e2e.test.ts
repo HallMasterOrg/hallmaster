@@ -364,7 +364,7 @@ describe("admins", () => {
   });
 
   it("adds the admins and developers of the bot's Discord team", async () => {
-    await page.getByRole("button", { name: "Sync with the team" }).click();
+    await page.getByRole("button", { name: "Sync", exact: true }).click();
 
     await visible(page.getByText("1 member of the Discord team added"));
     await visible(adminRow(page, TEAMMATE).getByText("Admin", { exact: true }));

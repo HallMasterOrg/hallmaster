@@ -25,10 +25,7 @@
 <div class="flex items-center gap-3 card preset-filled-surface-100-900 p-4">
   <div class="flex min-w-0 grow flex-col">
     <p class="text-sm">Discord team</p>
-    <p class="text-xs opacity-60">
-      Adds the admins and developers of the team that owns the bot in the Discord Developer Portal.
-      Members added by hand stay.
-    </p>
+    <p class="text-xs opacity-60">Adds the bot's team from the Developer Portal.</p>
   </div>
 
   <button
@@ -37,6 +34,6 @@
     onclick={add}
   >
     <RefreshCwIcon class={addDiscordTeam.pending ? "animate-spin" : ""} />
-    Sync with the team
+    Sync
   </button>
 </div>
