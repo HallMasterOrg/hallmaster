@@ -126,6 +126,19 @@ describe("onboarding", () => {
     await stranger.context().close();
   });
 
+  it("ends the login with the generic error when the backend refuses the Discord code", async () => {
+    const unknown = await newPage(browser);
+    // An account the fake Discord does not know: it sends back an empty code.
+    await useDiscordAccount(unknown, { id: "1" });
+
+    await unknown.goto("/login");
+    await discordLogin(unknown).click();
+
+    await unknown.waitForURL("**/login?error=failed");
+    await visible(unknown.getByText("Discord authentication failed, please try again"));
+    await unknown.context().close();
+  });
+
   it("shows Discord's reason when the bot token is refused", async () => {
     await page.getByLabel("Container image url").fill(CONTAINER_IMAGE);
     await page.getByLabel("Bot token").fill(`${BOT_TOKEN}.wrong`);
@@ -383,6 +396,21 @@ describe("expired session", () => {
   });
 
   it("logs back in and finds the cluster still running", async () => {
+    await discordLogin(page).click();
+
+    await page.waitForURL("**/clusters");
+    await visible(clusterRow(page, 1).getByText("running", { exact: true }));
+  });
+
+  it("sends the user to the login page when a batched cluster action is refused", async () => {
+    await page.getByLabel("select-cluster-1").check();
+    await page.context().clearCookies({ name: "token" });
+    await page.getByRole("button", { name: /^stop$/i }).click();
+
+    await page.waitForURL("**/login");
+  });
+
+  it("logs back in after the refused batch and finds the cluster still running", async () => {
     await discordLogin(page).click();
 
     await page.waitForURL("**/clusters");
