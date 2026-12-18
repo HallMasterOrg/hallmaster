@@ -4,7 +4,7 @@ import { getStatus, hasSession } from "#lib/server/status.ts";
 
 import type { PageServerLoad } from "./$types";
 
-export const load: PageServerLoad = async ({ cookies }) => {
+export const load: PageServerLoad = async () => {
   const { hasUser, hasBot } = await getStatus();
 
   if (!hasUser) {
@@ -16,7 +16,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
   }
 
   // Registering the bot needs the session of the account created at the first step
-  if (!(await hasSession(cookies.get("token")))) {
+  if (!(await hasSession())) {
     redirect(303, "/login");
   }
 
