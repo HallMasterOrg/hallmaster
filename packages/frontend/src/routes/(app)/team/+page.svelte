@@ -8,6 +8,7 @@
   import { getUsers } from "#lib/remotes/users.remote.ts";
 
   import AddAdmin from "./components/AddAdmin.svelte";
+  import AddDiscordTeam from "./components/AddDiscordTeam.svelte";
   import AdminRow from "./components/AdminRow.svelte";
 
   const me = getUser();
@@ -24,6 +25,7 @@
 <svelte:boundary>
   {#if (await me).role === "OWNER"}
     <AddAdmin />
+    <AddDiscordTeam />
   {:else}
     <p class="flex items-center gap-2 card preset-tonal-surface p-3 text-xs">
       <InfoIcon class="size-elem-base shrink-0" />

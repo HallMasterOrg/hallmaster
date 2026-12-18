@@ -77,3 +77,17 @@ export const transferOwnership = command(UserIdSchema, async (id) => {
   getUsers().set((await response.json()) as Users);
   await getUser().refresh();
 });
+
+export const addDiscordTeam = command(async () => {
+  const response = await fetch(new URL("/api/users/discord-team", API_URL), {
+    method: "POST",
+    headers: authorization(),
+  });
+
+  if (!response.ok) return await failed(response);
+
+  const added = (await response.json()) as Users;
+  await getUsers().refresh();
+
+  return added;
+});
