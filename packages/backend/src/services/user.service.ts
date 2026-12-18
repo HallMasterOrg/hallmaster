@@ -10,6 +10,9 @@ import type { User, UserId } from "#schemas/user.schema";
 
 import DiscordService from "./discord.service";
 
+const ACCEPTED_TEAM_MEMBERSHIP = 2;
+const TEAM_ROLES_WITH_ACCESS = new Set(["admin", "developer"]);
+
 export default class UserService {
   public static toUser(user: UserRow): User {
     return {
@@ -35,15 +38,20 @@ export default class UserService {
     return users.map((user) => this.toUser(user));
   }
 
-  public static async addAdmin(id: UserId): Promise<User> {
-    if ((await UserRepository.findById(id)) !== null)
-      throw new ConflictException({ message: "This Discord account can already log in" });
-
+  private static async findBotToken() {
     const bot = await BotRepository.findFirstIdAndToken();
     if (bot === null)
       throw new ConflictException({ message: "Register the bot before adding admins" });
 
-    const discordUser = await DiscordService.getUserById(bot.token, id);
+    return bot.token;
+  }
+
+  public static async addAdmin(id: UserId): Promise<User> {
+    if ((await UserRepository.findById(id)) !== null)
+      throw new ConflictException({ message: "This Discord account can already log in" });
+
+    const token = await this.findBotToken();
+    const discordUser = await DiscordService.getUserById(token, id);
     if (discordUser.bot) throw new BadRequestException({ message: "A bot cannot be an admin" });
 
     const { username, global_name, avatar } = discordUser;
@@ -56,6 +64,30 @@ export default class UserService {
     });
 
     return this.toUser(user);
+  }
+
+  public static async addDiscordTeam(): Promise<User[]> {
+    const members = await DiscordService.getTeamMembers(await this.findBotToken());
+    if (members === null)
+      throw new ConflictException({ message: "The bot does not belong to a Discord team" });
+
+    const admins = members
+      .filter(
+        ({ membership_state, role, user }) =>
+          membership_state === ACCEPTED_TEAM_MEMBERSHIP &&
+          TEAM_ROLES_WITH_ACCESS.has(role) &&
+          user.bot !== true,
+      )
+      .map(({ user: { id, username, global_name, avatar } }) => ({
+        id,
+        username,
+        displayName: global_name,
+        avatar,
+      }));
+
+    const created = await UserRepository.createAdmins(admins);
+
+    return created.map((user) => this.toUser(user));
   }
 
   public static async removeAdmin(id: UserId) {
