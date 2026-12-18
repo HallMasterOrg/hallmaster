@@ -13,14 +13,14 @@ import { error } from "@sveltejs/kit";
 import { EventSourceParserStream, type EventSourceMessage } from "eventsource-parser/stream";
 import type { ClientResponse } from "hono/client";
 
-import { api, loginRequired, unwrap } from "#lib/server/api.ts";
+import { api, loginRequired, unwrap, fallbackOn401, type Overrides } from "#lib/server/api.ts";
 import BatchStream from "#lib/utils/BatchStream.ts";
 
 type ClusterAction = "start" | "stop" | "restart";
 
-function runAction(id: Cluster["id"], action: ClusterAction, overrides?: typeof loginRequired) {
+function postAction(id: Cluster["id"], action: ClusterAction, overrides?: Overrides<never>) {
   return unwrap(
-    api().api.clusters[":id"][":action{(?:start|stop|restart)}"].$post({
+    api().clusters[":id"][":action{(?:start|stop|restart)}"].$post({
       param: { id: String(id), action },
     }),
     overrides,
@@ -28,7 +28,7 @@ function runAction(id: Cluster["id"], action: ClusterAction, overrides?: typeof 
 }
 
 // Server-sent events of a live route: a failed response is unwrapped (and throws) like any other call.
-async function events(response: Promise<ClientResponse<unknown>>) {
+async function unwrapEvents(response: Promise<ClientResponse<unknown>>) {
   const res = await response;
   if (!res.ok) {
     await unwrap(res);
@@ -41,13 +41,13 @@ async function events(response: Promise<ClientResponse<unknown>>) {
   return res.body.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream());
 }
 
-async function clusterAction(id: Cluster["id"], action: ClusterAction) {
-  await runAction(id, action);
+async function postActionAndRefresh(id: Cluster["id"], action: ClusterAction) {
+  await postAction(id, action);
   await getClusters().refresh();
 }
 
 async function clustersBatchAction(ids: Cluster["id"][], action: ClusterAction) {
-  const results = await Promise.allSettled(ids.map((id) => runAction(id, action, loginRequired)));
+  const results = await Promise.allSettled(ids.map((id) => postAction(id, action, loginRequired)));
 
   // query.batch resolves each id through this function: the error of its own call fails it alone.
   return (_: Cluster["id"], index: number) => {
@@ -60,28 +60,31 @@ async function clustersBatchAction(ids: Cluster["id"][], action: ClusterAction) 
 
 export const startCluster = command(
   ClusterIdSchema,
-  async (id) => await clusterAction(id, "start"),
+  async (id) => await postActionAndRefresh(id, "start"),
 );
 
 export const restartCluster = command(
   ClusterIdSchema,
-  async (id) => await clusterAction(id, "restart"),
+  async (id) => await postActionAndRefresh(id, "restart"),
 );
 
-export const stopCluster = command(ClusterIdSchema, async (id) => await clusterAction(id, "stop"));
+export const stopCluster = command(
+  ClusterIdSchema,
+  async (id) => await postActionAndRefresh(id, "stop"),
+);
 
 export const getClusterLogs = query(
   ClusterLogsQuerySchema.extend({ id: ClusterIdSchema }),
   async ({ id }) =>
     unwrap(
-      api().api.clusters[":id"].logs.$get({ param: { id: String(id) }, query: {} }),
+      api().clusters[":id"].logs.$get({ param: { id: String(id) }, query: {} }),
       loginRequired,
     ),
 );
 
 export const getClusterLogsLive = query.live(ClusterIdSchema, async function* (id) {
-  const stream = await events(
-    api().api.clusters[":id"].logs.sse.$get({ param: { id: String(id) } }),
+  const stream = await unwrapEvents(
+    api().clusters[":id"].logs.sse.$get({ param: { id: String(id) } }),
   );
   const chunks = stream.pipeThrough(new BatchStream());
 
@@ -91,8 +94,8 @@ export const getClusterLogsLive = query.live(ClusterIdSchema, async function* (i
 });
 
 export const getClusterStatsLive = query.live(ClusterIdSchema, async function* (id) {
-  const stream = await events(
-    api().api.clusters[":id"].stats.sse.$get({ param: { id: String(id) } }),
+  const stream = await unwrapEvents(
+    api().clusters[":id"].stats.sse.$get({ param: { id: String(id) } }),
   );
 
   for await (const chunk of stream.values()) {
@@ -101,21 +104,21 @@ export const getClusterStatsLive = query.live(ClusterIdSchema, async function* (
 });
 
 export const getClusters = query(async () => {
-  const clusters = await unwrap(api().api.clusters.$get(), loginRequired);
+  const clusters = await unwrap(api().clusters.$get(), loginRequired);
 
   return clusters.sort((a, b) => a.id - b.id);
 });
 
 export const getOutdatedClusters = query(async () =>
-  unwrap(api().api.clusters.outdated.$get(), { 401: (): Cluster["id"][] => [] }),
+  unwrap(api().clusters.outdated.$get(), fallbackOn401<Cluster["id"][]>([])),
 );
 
 export const getClustersStatsHistory = query(ClusterStatsHistoryRangeSchema, async (range) =>
-  unwrap(api().api.clusters.stats.history.$get({ query: { range } }), { 401: () => null }),
+  unwrap(api().clusters.stats.history.$get({ query: { range } }), fallbackOn401(null)),
 );
 
 export const getClustersLive = query.live(async function* () {
-  const stream = await events(api().api.clusters.sse.$get({ query: {} }));
+  const stream = await unwrapEvents(api().clusters.sse.$get({ query: {} }));
 
   for await (const chunk of stream.values()) {
     yield (JSON.parse(chunk.data) as Cluster[]).sort((a, b) => a.id - b.id);
@@ -125,8 +128,8 @@ export const getClustersLive = query.live(async function* () {
 export const getClustersStatsLive = query.live(
   SseIntervalQuerySchema,
   async function* ({ interval }) {
-    const stream = await events(
-      api().api.clusters.stats.sse.$get({ query: { interval: String(interval) } }),
+    const stream = await unwrapEvents(
+      api().clusters.stats.sse.$get({ query: { interval: String(interval) } }),
     );
 
     for await (const chunk of stream.values()) {

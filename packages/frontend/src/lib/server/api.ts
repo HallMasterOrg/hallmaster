@@ -11,14 +11,19 @@ export function api() {
   const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
 
   // Resolved like `new URL(path, API_URL)`: only the origin of API_URL is kept.
-  return hc<AppType>(new URL("/", API_URL).href, { headers });
+  return hc<AppType>(new URL("/", API_URL).href, { headers }).api;
 }
 
 // Handlers for the statuses a call treats differently, e.g. `{ 409: () => undefined }`.
-type Overrides<F> = Partial<Record<number, () => F>>;
+export type Overrides<F> = Partial<Record<number, () => F>>;
 
 // For calls whose page needs a session: a 401 sends the user to the login page.
 export const loginRequired = { 401: () => redirect(303, "/login") };
+
+// For calls a page can do without: a 401 gives `value` instead of an error.
+export function fallbackOn401<F>(value: F): Overrides<F> {
+  return { 401: () => value };
+}
 
 /**
  * Returns the typed body of a successful response. Otherwise, unless `overrides` handles the

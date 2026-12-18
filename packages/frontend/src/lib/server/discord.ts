@@ -31,7 +31,10 @@ export function loginFailed(error: LoginError): never {
 export async function orLoginFailed<T>(body: Promise<T>) {
   return body.catch((e: unknown) => {
     if (isHttpError(e)) {
-      console.error(e.status, e.body.message);
+      // `unwrap` already logged the failures it turned into a 500.
+      if (e.status !== 500) {
+        console.error(e.status, e.body.message);
+      }
       loginFailed("failed");
     }
     throw e;

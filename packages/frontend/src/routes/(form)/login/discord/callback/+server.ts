@@ -19,7 +19,7 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
   }
 
   const { token } = await orLoginFailed(
-    unwrap(api().api.auth.discord.$post({ json: { code, redirectUri: redirectUri(url) } }), {
+    unwrap(api().auth.discord.$post({ json: { code, redirectUri: redirectUri(url) } }), {
       403: () => loginFailed("forbidden"),
     }),
   );

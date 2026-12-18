@@ -21,49 +21,45 @@ export const createBot = form(
   CreateBotSchema.extend(ContainerImageSchema.shape),
   async ({ token, ...json }) => {
     // The bot may already exist when a previous run failed at the container image.
-    await unwrap(api().api.bot.$post({ json: { token } }), { 409: () => undefined });
-    await unwrap(api().api.bot["container-image"].$post({ json }));
+    await unwrap(api().bot.$post({ json: { token } }), { 409: () => undefined });
+    await unwrap(api().bot["container-image"].$post({ json }));
 
     redirect(303, "/clusters");
   },
 );
 
-export const getBot = query(async () => unwrap(api().api.bot.$get(), botRequired));
+export const getBot = query(async () => unwrap(api().bot.$get(), botRequired));
 
-export const getBotProfile = query(async () => unwrap(api().api.bot.profile.$get(), botRequired));
+export const getBotProfile = query(async () => unwrap(api().bot.profile.$get(), botRequired));
 
 export const getContainerImage = query(async () =>
-  unwrap(api().api.bot["container-image"].$get(), botRequired),
+  unwrap(api().bot["container-image"].$get(), botRequired),
 );
 
-export const getEnvironment = query(async () =>
-  unwrap(api().api.bot.environment.$get(), botRequired),
-);
+export const getEnvironment = query(async () => unwrap(api().bot.environment.$get(), botRequired));
 
 export const getRecommendedShards = query(
-  async () => (await unwrap(api().api.bot["recommended-shards"].$get(), botRequired)).shards,
+  async () => (await unwrap(api().bot["recommended-shards"].$get(), botRequired)).shards,
 );
 
 export const updateBotToken = form(CreateBotSchema, async (json) => {
-  getBot().set(await unwrap(api().api.bot.$put({ json }), botRequired));
+  getBot().set(await unwrap(api().bot.$put({ json }), botRequired));
   await getOutdatedClusters().refresh();
 });
 
 export const updateBotImage = form(ContainerImageSchema, async (json) => {
-  getContainerImage().set(
-    await unwrap(api().api.bot["container-image"].$put({ json }), botRequired),
-  );
+  getContainerImage().set(await unwrap(api().bot["container-image"].$put({ json }), botRequired));
   await getOutdatedClusters().refresh();
 });
 
 export const updateEnvironment = form(EnvironmentSchema.partial(), async ({ variables = [] }) => {
   getEnvironment().set(
-    await unwrap(api().api.bot.environment.$put({ json: { variables } }), botRequired),
+    await unwrap(api().bot.environment.$put({ json: { variables } }), botRequired),
   );
   await getOutdatedClusters().refresh();
 });
 
 export const updateBotLayout = command(UpdateClustersSchema, async (json) => {
-  getClusters().set(await unwrap(api().api.clusters.$put({ json })));
+  getClusters().set(await unwrap(api().clusters.$put({ json })));
   await getOutdatedClusters().refresh();
 });

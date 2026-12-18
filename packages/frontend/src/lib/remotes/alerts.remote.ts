@@ -1,11 +1,11 @@
 import { query } from "$app/server";
 
-import { api, unwrap } from "#lib/server/api.ts";
+import { api, fallbackOn401, unwrap } from "#lib/server/api.ts";
 
 export const getAlerts = query(async () =>
-  unwrap(api().api.alerts.$get({ query: {} }), { 401: () => [] }),
+  unwrap(api().alerts.$get({ query: {} }), fallbackOn401([])),
 );
 
 export const getActiveAlerts = query(async () =>
-  unwrap(api().api.alerts.$get({ query: { active: "true" } }), { 401: () => [] }),
+  unwrap(api().alerts.$get({ query: { active: "true" } }), fallbackOn401([])),
 );

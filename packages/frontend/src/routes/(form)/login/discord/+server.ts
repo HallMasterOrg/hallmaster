@@ -7,9 +7,7 @@ import type { RequestHandler } from "./$types";
 
 export const GET: RequestHandler = async ({ url, cookies }) => {
   const query = { redirectUri: redirectUri(url), state: createState(cookies) };
-  const { url: authorizationUrl } = await orLoginFailed(
-    unwrap(api().api.auth.discord.$get({ query })),
-  );
+  const { url: authorizationUrl } = await orLoginFailed(unwrap(api().auth.discord.$get({ query })));
 
   redirect(303, authorizationUrl, { external: [new URL(authorizationUrl).origin] });
 };
