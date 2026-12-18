@@ -31,6 +31,7 @@ export function loginFailed(error: LoginError): never {
 export async function orLoginFailed<T>(body: Promise<T>) {
   return body.catch((e: unknown) => {
     if (isHttpError(e)) {
+      console.error(e.status, e.body.message);
       loginFailed("failed");
     }
     throw e;
