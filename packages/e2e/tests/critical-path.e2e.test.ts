@@ -361,6 +361,13 @@ describe("admins", () => {
     await visible(adminRow(page, STRANGER).getByText("Admin", { exact: true }));
   });
 
+  it("shows the backend's reason when the account is already an admin", async () => {
+    await page.getByLabel("Discord user ID").fill(STRANGER.id);
+    await page.getByRole("button", { name: "Add admin" }).click();
+
+    await visible(page.getByText("This Discord account can already log in"));
+  });
+
   it("lets the new admin log in without managing the admins", async () => {
     stranger = await newPage(browser);
     await useDiscordAccount(stranger, STRANGER);

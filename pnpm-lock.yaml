@@ -329,6 +329,9 @@ importers:
       globals:
         specifier: ^16.5.0
         version: 16.5.0
+      hono:
+        specifier: ^4.13.9
+        version: 4.13.9
       layerchart:
         specifier: 2.17.0
         version: 2.17.0(svelte@5.59.2(@typescript-eslint/types@8.56.0))
