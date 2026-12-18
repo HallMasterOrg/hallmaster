@@ -126,6 +126,26 @@ describe("onboarding", () => {
     await stranger.context().close();
   });
 
+  it("shows Discord's reason when the bot token is refused", async () => {
+    await page.getByLabel("Container image url").fill(CONTAINER_IMAGE);
+    await page.getByLabel("Bot token").fill(`${BOT_TOKEN}.wrong`);
+    await page.getByRole("button", { name: "Register bot" }).click();
+
+    await visible(page.getByText("Invalid Discord bot token"));
+    expect(new URL(page.url()).pathname).toBe("/setup");
+  });
+
+  it("shows Docker's reason when the container image cannot be pulled", async () => {
+    // Nothing listens on port 1, so the pull fails after the bot itself is registered.
+    await page.getByLabel("Container image url").fill("127.0.0.1:1/missing:latest");
+    await page.getByLabel("Bot token").fill(BOT_TOKEN);
+    await page.getByRole("button", { name: "Register bot" }).click();
+
+    await visible(page.getByText(/^Docker Engine API returned/));
+    expect(new URL(page.url()).pathname).toBe("/setup");
+  });
+
+  // The bot already exists from the previous step: the setup carries on with the image.
   it("registers the bot", async () => {
     await page.getByLabel("Container image url").fill(CONTAINER_IMAGE);
     await page.getByLabel("Bot token").fill(BOT_TOKEN);
