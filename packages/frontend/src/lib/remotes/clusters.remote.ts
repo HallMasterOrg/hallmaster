@@ -9,20 +9,21 @@ import {
   type ClusterStats,
   type ClustersStats,
 } from "@hallmaster/backend/schemas";
-import { error, redirect } from "@sveltejs/kit";
+import { error } from "@sveltejs/kit";
 import { EventSourceParserStream, type EventSourceMessage } from "eventsource-parser/stream";
 import type { ClientResponse } from "hono/client";
 
-import { api, unwrap } from "#lib/server/api.ts";
+import { api, loginRequired, unwrap } from "#lib/server/api.ts";
 import BatchStream from "#lib/utils/BatchStream.ts";
 
 type ClusterAction = "start" | "stop" | "restart";
 
-function runAction(id: Cluster["id"], action: ClusterAction) {
+function runAction(id: Cluster["id"], action: ClusterAction, overrides?: typeof loginRequired) {
   return unwrap(
     api().api.clusters[":id"][":action{(?:start|stop|restart)}"].$post({
       param: { id: String(id), action },
     }),
+    overrides,
   );
 }
 
@@ -46,8 +47,9 @@ async function clusterAction(id: Cluster["id"], action: ClusterAction) {
 }
 
 async function clustersBatchAction(ids: Cluster["id"][], action: ClusterAction) {
-  const results = await Promise.allSettled(ids.map((id) => runAction(id, action)));
+  const results = await Promise.allSettled(ids.map((id) => runAction(id, action, loginRequired)));
 
+  // query.batch resolves each id through this function: the error of its own call fails it alone.
   return (_: Cluster["id"], index: number) => {
     const result = results[index];
     if (result.status === "rejected") {
@@ -71,16 +73,17 @@ export const stopCluster = command(ClusterIdSchema, async (id) => await clusterA
 export const getClusterLogs = query(
   ClusterLogsQuerySchema.extend({ id: ClusterIdSchema }),
   async ({ id }) =>
-    unwrap(api().api.clusters[":id"].logs.$get({ param: { id: String(id) }, query: {} }), {
-      401: () => redirect(303, "/login"),
-    }),
+    unwrap(
+      api().api.clusters[":id"].logs.$get({ param: { id: String(id) }, query: {} }),
+      loginRequired,
+    ),
 );
 
 export const getClusterLogsLive = query.live(ClusterIdSchema, async function* (id) {
   const stream = await events(
     api().api.clusters[":id"].logs.sse.$get({ param: { id: String(id) } }),
   );
-  const chunks = stream.pipeThrough(new BatchStream()); // @ts-ignore svelte-check false positive
+  const chunks = stream.pipeThrough(new BatchStream());
 
   for await (const chunk of chunks.values()) {
     yield chunk.map(({ data }: EventSourceMessage) => JSON.parse(data)) as ClusterLogs;
@@ -92,16 +95,13 @@ export const getClusterStatsLive = query.live(ClusterIdSchema, async function* (
     api().api.clusters[":id"].stats.sse.$get({ param: { id: String(id) } }),
   );
 
-  // @ts-ignore svelte-check false positive
   for await (const chunk of stream.values()) {
     yield { ...(JSON.parse(chunk.data) as ClusterStats), date: new Date() };
   }
 });
 
 export const getClusters = query(async () => {
-  const clusters = await unwrap(api().api.clusters.$get(), {
-    401: () => redirect(303, "/login"),
-  });
+  const clusters = await unwrap(api().api.clusters.$get(), loginRequired);
 
   return clusters.sort((a, b) => a.id - b.id);
 });
@@ -117,7 +117,6 @@ export const getClustersStatsHistory = query(ClusterStatsHistoryRangeSchema, asy
 export const getClustersLive = query.live(async function* () {
   const stream = await events(api().api.clusters.sse.$get({ query: {} }));
 
-  // @ts-ignore svelte-check false positive
   for await (const chunk of stream.values()) {
     yield (JSON.parse(chunk.data) as Cluster[]).sort((a, b) => a.id - b.id);
   }
@@ -130,7 +129,6 @@ export const getClustersStatsLive = query.live(
       api().api.clusters.stats.sse.$get({ query: { interval: String(interval) } }),
     );
 
-    // @ts-ignore svelte-check false positive
     for await (const chunk of stream.values()) {
       yield { stats: JSON.parse(chunk.data) as ClustersStats, date: new Date() };
     }

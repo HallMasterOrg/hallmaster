@@ -1,14 +1,11 @@
 import { command, form, query } from "$app/server";
 import { AddUserSchema, UserIdSchema } from "@hallmaster/backend/schemas";
-import { redirect } from "@sveltejs/kit";
 
-import { api, unwrap } from "#lib/server/api.ts";
+import { api, loginRequired, unwrap } from "#lib/server/api.ts";
 
 import { getUser } from "./auth.remote";
 
-export const getUsers = query(async () =>
-  unwrap(api().api.users.$get(), { 401: () => redirect(303, "/login") }),
-);
+export const getUsers = query(async () => unwrap(api().api.users.$get(), loginRequired));
 
 export const addAdmin = form(AddUserSchema, async (json) => {
   const admin = await unwrap(api().api.users.$post({ json }));

@@ -7,13 +7,13 @@ import {
 } from "@hallmaster/backend/schemas";
 import { redirect } from "@sveltejs/kit";
 
-import { api, unwrap } from "#lib/server/api.ts";
+import { api, loginRequired, unwrap } from "#lib/server/api.ts";
 
 import { getClusters, getOutdatedClusters } from "./clusters.remote";
 
 // Bot pages need a session and a registered bot.
 const botRequired = {
-  401: () => redirect(303, "/login"),
+  ...loginRequired,
   404: () => redirect(303, "/setup"),
 };
 

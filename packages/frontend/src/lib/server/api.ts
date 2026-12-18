@@ -2,19 +2,23 @@ import { API_URL } from "$app/env/private";
 import { getRequestEvent } from "$app/server";
 import type { AppType } from "@hallmaster/backend/client";
 import { ApiErrorSchema } from "@hallmaster/backend/schemas";
-import { error } from "@sveltejs/kit";
+import { error, redirect } from "@sveltejs/kit";
 import { hc, parseResponse, type ClientResponse } from "hono/client";
 
 // Typed client for the backend, authenticated with the session cookie of the current request.
 export function api() {
   const token = getRequestEvent().cookies.get("token");
+  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
 
   // Resolved like `new URL(path, API_URL)`: only the origin of API_URL is kept.
-  return hc<AppType>(new URL("/", API_URL).href, { headers: { Authorization: `Bearer ${token}` } });
+  return hc<AppType>(new URL("/", API_URL).href, { headers });
 }
 
-// Handlers for the statuses a call treats differently, e.g. `{ 401: () => redirect(303, "/login") }`.
+// Handlers for the statuses a call treats differently, e.g. `{ 409: () => undefined }`.
 type Overrides<F> = Partial<Record<number, () => F>>;
+
+// For calls whose page needs a session: a 401 sends the user to the login page.
+export const loginRequired = { 401: () => redirect(303, "/login") };
 
 /**
  * Returns the typed body of a successful response. Otherwise, unless `overrides` handles the
