@@ -1,11 +1,12 @@
 <script lang="ts">
-  import BoundaryFailed from "$lib/components/BoundaryFailed.svelte";
-  import { getAlerts } from "$lib/remotes/alerts.remote";
-  import alertLabels from "$lib/utils/alertLabels";
-  import formatDuration from "$lib/utils/formatDuration";
   import type { Alert } from "@hallmaster/backend/schemas";
   import { BellRingIcon, CircleCheckIcon } from "@lucide/svelte";
   import { onMount } from "svelte";
+
+  import BoundaryFailed from "#lib/components/BoundaryFailed.svelte";
+  import { getAlerts } from "#lib/remotes/alerts.remote.ts";
+  import alertLabels from "#lib/utils/alertLabels.ts";
+  import formatDuration from "#lib/utils/formatDuration.ts";
 
   const alerts = getAlerts();
   let now = $state(Date.now());
@@ -34,9 +35,9 @@
       ]}
     >
       {#if resolvedAt === undefined}
-        <BellRingIcon size={14} />
+        <BellRingIcon />
       {:else}
-        <CircleCheckIcon size={14} />
+        <CircleCheckIcon />
       {/if}
       {alertLabels[alert.kind]}
     </span>

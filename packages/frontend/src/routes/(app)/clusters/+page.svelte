@@ -1,13 +1,18 @@
 <script lang="ts">
-  import BoundaryFailed from "$lib/components/BoundaryFailed.svelte";
-  import { getActiveAlerts } from "$lib/remotes/alerts.remote";
-  import { getClusters, getClustersLive, getOutdatedClusters } from "$lib/remotes/clusters.remote";
-  import follow from "$lib/utils/follow";
-  import handleLiveError from "$lib/utils/handleLiveError";
   import type { Cluster } from "@hallmaster/backend/schemas";
-  import { EyeOffIcon, SquareArrowOutUpRight } from "@lucide/svelte";
+  import { EyeOffIcon, SquareArrowUpRightExitIcon } from "@lucide/svelte";
   import { Collapsible } from "@skeletonlabs/skeleton-svelte";
   import { onMount } from "svelte";
+
+  import BoundaryFailed from "#lib/components/BoundaryFailed.svelte";
+  import { getActiveAlerts } from "#lib/remotes/alerts.remote.ts";
+  import {
+    getClusters,
+    getClustersLive,
+    getOutdatedClusters,
+  } from "#lib/remotes/clusters.remote.ts";
+  import follow from "#lib/utils/follow.ts";
+  import handleLiveError from "#lib/utils/handleLiveError.ts";
 
   import ActionRow from "./components/ActionRow.svelte";
   import ClusterActions from "./components/cluster/QuickActions.svelte";
@@ -70,11 +75,11 @@
         </Collapsible>
       {:else}
         <div class="flex flex-col items-center self-center">
-          <EyeOffIcon size={48} class="text-primary-600-400" />
+          <EyeOffIcon class="size-elem-5xl text-primary-600-400" />
           <p class="text-lg font-bold">No clusters</p>
           <a href="/layout" class="btn preset-filled-primary-500 btn-sm">
             <span>Setup</span>
-            <SquareArrowOutUpRight size={16} />
+            <SquareArrowUpRightExitIcon />
           </a>
         </div>
       {/each}

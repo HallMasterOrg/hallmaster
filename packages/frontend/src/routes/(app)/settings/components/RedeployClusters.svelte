@@ -1,11 +1,12 @@
 <script lang="ts">
-  import ConfirmButton from "$lib/components/ConfirmButton.svelte";
-  import { redeployClusters } from "$lib/remotes/bot.remote";
-  import { getClusters, getOutdatedClusters } from "$lib/remotes/clusters.remote";
-  import toaster from "$lib/utils/toaster";
-  import toastError from "$lib/utils/toastError";
   import { RotateCwIcon, TriangleAlertIcon } from "@lucide/svelte";
   import { fade } from "svelte/transition";
+
+  import ConfirmButton from "#lib/components/ConfirmButton.svelte";
+  import { redeployClusters } from "#lib/remotes/bot.remote.ts";
+  import { getClusters, getOutdatedClusters } from "#lib/remotes/clusters.remote.ts";
+  import toaster from "#lib/utils/toaster.ts";
+  import toastError from "#lib/utils/toastError.ts";
 
   const clusters = getClusters();
   const outdated = getOutdatedClusters();
@@ -46,14 +47,14 @@
       class="flex items-center gap-1.5 text-xs whitespace-nowrap text-warning-600-400"
       transition:fade
     >
-      <TriangleAlertIcon size={14} />
+      <TriangleAlertIcon class="size-elem-sm" />
       Changes not deployed to {behind} cluster{behind === 1 ? "" : "s"}
     </p>
   {/if}
 
   <ConfirmButton
     label="Redeploy clusters"
-    icon={{ icon: RotateCwIcon, size: 16 }}
+    icon={{ icon: RotateCwIcon }}
     class="preset-tonal btn-sm"
     title={!deployed
       ? "No cluster is deployed yet"

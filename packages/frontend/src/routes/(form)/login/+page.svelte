@@ -1,12 +1,13 @@
 <script lang="ts">
-  import DiscordLogin from "$lib/components/DiscordLogin.svelte";
   import { BotIcon } from "@lucide/svelte";
+
+  import DiscordLogin from "#lib/components/DiscordLogin.svelte";
 </script>
 
 <div class="card preset-filled-surface-100-900">
   <div class="flex flex-col items-center gap-3 text-center">
     <span class="rounded-container preset-tonal-primary p-3">
-      <BotIcon size={32} />
+      <BotIcon class="size-elem-4xl" />
     </span>
     <div>
       <h1 class="h5">HallMaster</h1>

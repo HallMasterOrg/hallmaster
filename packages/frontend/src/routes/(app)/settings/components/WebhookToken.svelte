@@ -1,10 +1,11 @@
 <script lang="ts">
-  import ConfirmButton from "$lib/components/ConfirmButton.svelte";
-  import LabeledInput from "$lib/components/LabeledInput.svelte";
-  import { generateWebhookToken, getWebhook } from "$lib/remotes/bot.remote";
-  import toaster from "$lib/utils/toaster";
-  import toastError from "$lib/utils/toastError";
   import { CopyIcon, RefreshCwIcon, WebhookIcon } from "@lucide/svelte";
+
+  import ConfirmButton from "#lib/components/ConfirmButton.svelte";
+  import LabeledInput from "#lib/components/LabeledInput.svelte";
+  import { generateWebhookToken, getWebhook } from "#lib/remotes/bot.remote.ts";
+  import toaster from "#lib/utils/toaster.ts";
+  import toastError from "#lib/utils/toastError.ts";
 
   const webhook = getWebhook();
 
@@ -44,7 +45,7 @@
       {#if token}
         <button
           type="button"
-          class="btn-icon btn-icon-sm text-primary-700-300"
+          class="btn-icon text-primary-700-300 btn-icon-sm"
           aria-label="Copy webhook token"
           onclick={() => copy(token!)}
         >
@@ -56,7 +57,7 @@
         <ConfirmButton
           icon={{ icon: RefreshCwIcon }}
           aria-label="Regenerate webhook token"
-          class="btn-icon-sm text-primary-700-300"
+          class="text-primary-700-300 btn-icon-sm"
           disabled={!!generateWebhookToken.pending}
           onclick={generate}
         />

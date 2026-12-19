@@ -6,8 +6,15 @@
 @import "./lib/styles/theme.css";
 @import "./lib/styles/utilities.css";
 
-@import "layerchart/skeleton-4.css";
+@import "layerchart/skeleton-5.css";
 
 input:focus {
   outline: none;
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
 }

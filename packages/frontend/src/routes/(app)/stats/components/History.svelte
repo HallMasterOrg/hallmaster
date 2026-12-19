@@ -1,11 +1,12 @@
 <script lang="ts">
-  import AreaStackChart from "$lib/components/AreaStackChart.svelte";
-  import Widget from "$lib/components/Widget.svelte";
-  import { getClustersStatsHistory } from "$lib/remotes/clusters.remote";
-  import formatBytes from "$lib/utils/formatBytes";
-  import formatPercentage from "$lib/utils/formatPercentage";
   import type { ClusterStatsHistoryRange, ClusterStatsPoint } from "@hallmaster/backend/schemas";
   import { CpuIcon, MemoryStickIcon } from "@lucide/svelte";
+
+  import AreaStackChart from "#lib/components/AreaStackChart.svelte";
+  import Widget from "#lib/components/Widget.svelte";
+  import { getClustersStatsHistory } from "#lib/remotes/clusters.remote.ts";
+  import formatBytes from "#lib/utils/formatBytes.ts";
+  import formatPercentage from "#lib/utils/formatPercentage.ts";
 
   interface Props {
     range: ClusterStatsHistoryRange;
