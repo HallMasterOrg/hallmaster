@@ -212,12 +212,12 @@ describe("cluster layout", () => {
   it("shows the number of shards recommended by Discord", async () => {
     await page.goto("/layout");
 
-    const recommended = page.locator(".badge", { hasText: "Recommended amount" });
+    const recommended = page.getByText("Discord recommends");
     await expect
       .poll(async () => (await recommended.textContent())?.replace(/\s+/g, " ").trim(), {
         timeout: 10_000,
       })
-      .toBe(`Recommended amount: ${RECOMMENDED_SHARDS}`);
+      .toBe(`Discord recommends ${RECOMMENDED_SHARDS} shards for this bot`);
   });
 
   it("applies a layout of two clusters and starts them", async () => {
