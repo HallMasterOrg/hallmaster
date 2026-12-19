@@ -13,16 +13,6 @@
     "forceConsistentCasingInFileNames": true,
     "outDir": "dist",
     "rootDir": ".",
-    "types": ["node"],
-    "paths": {
-      "#controllers/*": ["./src/controllers/*"],
-      "#exceptions/*": ["./src/exceptions/*"],
-      "#lib/*": ["./src/lib/*"],
-      "#middlewares/*": ["./src/middlewares/*"],
-      "#prisma/client": ["./prisma/generated/prisma/client"],
-      "#repositories/*": ["./src/repositories/*"],
-      "#schemas/*": ["./src/schemas/*"],
-      "#services/*": ["./src/services/*"]
-    }
+    "types": ["node"]
   }
 }

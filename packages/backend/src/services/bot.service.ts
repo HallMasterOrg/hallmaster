@@ -153,7 +153,7 @@ export default class BotService {
     };
   }
 
-  public static async getContainerImage() {
+  public static async getContainerImage(): Promise<Omit<ContainerImage, "password">> {
     const containerImage = await ContainerImageRepository.findFirst();
     if (containerImage === null)
       throw new NotFoundException({ message: "Container image not found" });

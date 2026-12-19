@@ -1,363 +1,78 @@
-import { API_URL } from "$app/env/private";
-import { command, form, getRequestEvent, query } from "$app/server";
+import { command, form, query } from "$app/server";
 import {
   ContainerImageSchema,
   CreateBotSchema,
   EnvironmentSchema,
   UpdateClustersSchema,
-  type ApiError,
-  type Bot,
-  type BotDiscordProfile,
-  type Cluster,
-  type ContainerImage,
-  type Environment,
-  type RecommendedShards,
-  type WebhookStatus,
-  type WebhookToken,
 } from "@hallmaster/backend/schemas";
-import { error, redirect } from "@sveltejs/kit";
+import { redirect } from "@sveltejs/kit";
+
+import { api, loginRequired, unwrap } from "#lib/server/api.ts";
 
 import { getClusters, getOutdatedClusters } from "./clusters.remote";
 
+// Bot pages need a session and a registered bot.
+const botRequired = {
+  ...loginRequired,
+  404: () => redirect(303, "/setup"),
+};
+
 export const createBot = form(
   CreateBotSchema.extend(ContainerImageSchema.shape),
-  async ({ token, ...containerImage }) => {
-    const headers = {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
-    };
+  async ({ token, ...json }) => {
+    // The bot may already exist when a previous run failed at the container image.
+    await unwrap(api().bot.$post({ json: { token } }), { 409: () => undefined });
+    await unwrap(api().bot["container-image"].$post({ json }));
 
-    const botResponse = await fetch(new URL("/api/bot", API_URL), {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ token }),
-    });
-
-    switch (botResponse.status) {
-      case 201:
-      case 409:
-        break;
-      case 401:
-        return error(401, "Unauthorized");
-      case 424:
-        return error(424, "Invalid Discord bot token");
-
-      default:
-        console.error(await botResponse.text());
-        return error(500, "An error occurred");
-    }
-
-    const imageResponse = await fetch(new URL("/api/bot/container-image", API_URL), {
-      method: "POST",
-      headers,
-      body: JSON.stringify(containerImage),
-    });
-
-    switch (imageResponse.status) {
-      case 201:
-        return redirect(303, "/clusters");
-      case 401:
-        return error(401, "Unauthorized");
-      case 409:
-        return error(409, "A bot already exists");
-      case 424:
-        return error(424, ((await imageResponse.json()) as ApiError).message);
-
-      default:
-        console.error(await imageResponse.text());
-        return error(500, "An error occurred");
-    }
+    redirect(303, "/clusters");
   },
 );
 
-export const getBot = query<Bot>(async () => {
-  const response = await fetch(new URL("/api/bot", API_URL), {
-    method: "GET",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
-    },
-  });
+export const getBot = query(async () => unwrap(api().bot.$get(), botRequired));
 
-  switch (response.status) {
-    case 200:
-      return response.json();
-    case 401:
-      return redirect(303, "/login");
-    case 404:
-      return redirect(303, "/setup");
+export const getBotProfile = query(async () => unwrap(api().bot.profile.$get(), botRequired));
 
-    default:
-      console.error(await response.text());
-      return error(500, "An error occurred");
-  }
+export const getContainerImage = query(async () =>
+  unwrap(api().bot["container-image"].$get(), botRequired),
+);
+
+export const getEnvironment = query(async () => unwrap(api().bot.environment.$get(), botRequired));
+
+export const getRecommendedShards = query(
+  async () => (await unwrap(api().bot["recommended-shards"].$get(), botRequired)).shards,
+);
+
+export const updateBotToken = form(CreateBotSchema, async (json) => {
+  getBot().set(await unwrap(api().bot.$put({ json }), botRequired));
+  await getOutdatedClusters().refresh();
 });
 
-export const getBotProfile = query<BotDiscordProfile>(async () => {
-  const response = await fetch(new URL("/api/bot/profile", API_URL), {
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
-    },
-  });
-
-  switch (response.status) {
-    case 200:
-      return response.json();
-    case 401:
-      return redirect(303, "/login");
-    case 404:
-      return redirect(303, "/setup");
-    case 424:
-      return error(424, "Invalid Discord bot token");
-
-    default:
-      console.error(await response.text());
-      return error(500, "An error occurred");
-  }
-});
-
-export const getContainerImage = query<Omit<ContainerImage, "password">>(async () => {
-  const response = await fetch(new URL("/api/bot/container-image", API_URL), {
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
-    },
-  });
-
-  switch (response.status) {
-    case 200:
-      return response.json();
-    case 401:
-      return redirect(303, "/login");
-    case 404:
-      return redirect(303, "/setup");
-
-    default:
-      console.error(await response.text());
-      return error(500, "An error occurred");
-  }
-});
-
-export const getEnvironment = query<Environment>(async () => {
-  const response = await fetch(new URL("/api/bot/environment", API_URL), {
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
-    },
-  });
-
-  switch (response.status) {
-    case 200:
-      return response.json();
-    case 401:
-      return redirect(303, "/login");
-    case 404:
-      return redirect(303, "/setup");
-
-    default:
-      console.error(await response.text());
-      return error(500, "An error occurred");
-  }
-});
-
-export const getRecommendedShards = query<RecommendedShards["shards"]>(async () => {
-  const response = await fetch(new URL("/api/bot/recommended-shards", API_URL), {
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
-    },
-  });
-
-  switch (response.status) {
-    case 200:
-      return ((await response.json()) as RecommendedShards).shards;
-    case 401:
-      return redirect(303, "/login");
-    case 404:
-      return redirect(303, "/setup");
-    case 424:
-      return error(424, "Invalid Discord bot token");
-
-    default:
-      console.error(await response.text());
-      return error(500, "An error occurred");
-  }
-});
-
-export const updateBotToken = form(CreateBotSchema, async (payload) => {
-  const response = await fetch(new URL("/api/bot", API_URL), {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
-    },
-    body: JSON.stringify(payload),
-  });
-
-  switch (response.status) {
-    case 200:
-      getBot().set((await response.json()) as Bot);
-      await getOutdatedClusters().refresh();
-      return;
-    case 401:
-      return redirect(303, "/login");
-    case 404:
-      return redirect(303, "/setup");
-    case 424:
-      return error(424, "Invalid Discord bot token");
-
-    default:
-      console.error(await response.text());
-      return error(500, "An error occurred");
-  }
-});
-
-export const updateBotImage = form(ContainerImageSchema, async (payload) => {
-  const response = await fetch(new URL("/api/bot/container-image", API_URL), {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
-    },
-    body: JSON.stringify(payload),
-  });
-
-  switch (response.status) {
-    case 200:
-      getContainerImage().set((await response.json()) as Omit<ContainerImage, "password">);
-      await getOutdatedClusters().refresh();
-      return;
-    case 401:
-      return redirect(303, "/login");
-    case 404:
-      return redirect(303, "/setup");
-    case 424:
-      return error(424, ((await response.json()) as ApiError).message);
-
-    default:
-      console.error(await response.text());
-      return error(500, "An error occurred");
-  }
+export const updateBotImage = form(ContainerImageSchema, async (json) => {
+  getContainerImage().set(await unwrap(api().bot["container-image"].$put({ json }), botRequired));
+  await getOutdatedClusters().refresh();
 });
 
 export const updateEnvironment = form(EnvironmentSchema.partial(), async ({ variables = [] }) => {
-  const response = await fetch(new URL("/api/bot/environment", API_URL), {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
-    },
-    body: JSON.stringify({ variables }),
-  });
-
-  switch (response.status) {
-    case 200:
-      getEnvironment().set((await response.json()) as Environment);
-      await getOutdatedClusters().refresh();
-      return;
-    case 400:
-      return error(400, ((await response.json()) as ApiError).message);
-    case 401:
-      return redirect(303, "/login");
-    case 404:
-      return redirect(303, "/setup");
-
-    default:
-      console.error(await response.text());
-      return error(500, "An error occurred");
-  }
+  getEnvironment().set(
+    await unwrap(api().bot.environment.$put({ json: { variables } }), botRequired),
+  );
+  await getOutdatedClusters().refresh();
 });
 
-export const updateBotLayout = command(UpdateClustersSchema, async (payload) => {
-  const response = await fetch(new URL("/api/clusters", API_URL), {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
-    },
-    body: JSON.stringify(payload),
-  });
-
-  switch (response.status) {
-    case 202:
-      getClusters().set((await response.json()) as Cluster[]);
-      await getOutdatedClusters().refresh();
-      return;
-    case 400:
-    case 409:
-    case 424:
-      return error(response.status, ((await response.json()) as ApiError).message);
-    case 401:
-      return error(401, "Unauthorized");
-    case 404:
-      return error(404, "Bot not found");
-
-    default:
-      console.error(await response.text());
-      return error(500, "An error occurred");
-  }
+export const updateBotLayout = command(UpdateClustersSchema, async (json) => {
+  getClusters().set(await unwrap(api().clusters.$put({ json })));
+  await getOutdatedClusters().refresh();
 });
 
 export const redeployClusters = command(async () => {
-  const response = await fetch(new URL("/api/clusters/redeploy", API_URL), {
-    method: "POST",
-    headers: { Authorization: `Bearer ${getRequestEvent().cookies.get("token")}` },
-  });
-
-  switch (response.status) {
-    case 202:
-      getClusters().set((await response.json()) as Cluster[]);
-      return;
-    case 404:
-    case 409:
-    case 424:
-      return error(response.status, ((await response.json()) as ApiError).message);
-    case 401:
-      return error(401, "Unauthorized");
-
-    default:
-      console.error(await response.text());
-      return error(500, "An error occurred");
-  }
+  getClusters().set(await unwrap(api().clusters.redeploy.$post()));
 });
 
-export const getWebhook = query<WebhookStatus>(async () => {
-  const response = await fetch(new URL("/api/bot/webhook", API_URL), {
-    headers: { Authorization: `Bearer ${getRequestEvent().cookies.get("token")}` },
-  });
+export const getWebhook = query(async () => unwrap(api().bot.webhook.$get(), botRequired));
 
-  switch (response.status) {
-    case 200:
-      return response.json();
-    case 401:
-      return redirect(303, "/login");
-    case 404:
-      return redirect(303, "/setup");
+export const generateWebhookToken = command(async () => {
+  const { token } = await unwrap(api().bot.webhook.token.$post());
+  getWebhook().set({ enabled: true });
 
-    default:
-      console.error(await response.text());
-      return error(500, "An error occurred");
-  }
-});
-
-export const generateWebhookToken = command(async (): Promise<WebhookToken["token"]> => {
-  const response = await fetch(new URL("/api/bot/webhook/token", API_URL), {
-    method: "POST",
-    headers: { Authorization: `Bearer ${getRequestEvent().cookies.get("token")}` },
-  });
-
-  switch (response.status) {
-    case 200:
-      getWebhook().set({ enabled: true });
-      return ((await response.json()) as WebhookToken).token;
-    case 401:
-      return error(401, "Unauthorized");
-    case 404:
-      return error(404, "Bot not found");
-
-    default:
-      console.error(await response.text());
-      return error(500, "An error occurred");
-  }
+  return token;
 });

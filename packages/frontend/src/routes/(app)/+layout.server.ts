@@ -4,14 +4,14 @@ import { getStatus, hasSession } from "#lib/server/status.ts";
 
 import type { LayoutServerLoad } from "./$types";
 
-export const load: LayoutServerLoad = async ({ cookies }) => {
+export const load: LayoutServerLoad = async () => {
   const { hasBot } = await getStatus();
 
   if (!hasBot) {
     redirect(303, "/setup");
   }
 
-  if (!(await hasSession(cookies.get("token")))) {
+  if (!(await hasSession())) {
     redirect(303, "/login");
   }
 };

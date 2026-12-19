@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { ClustersStats } from "@hallmaster/backend/schemas";
   import { CpuIcon } from "@lucide/svelte";
   import { onMount, type ComponentProps } from "svelte";
 
@@ -15,10 +14,10 @@
   onMount(() => {
     let unmounted = false;
     (async () => {
-      for await (const { date, ...stats } of follow(getClustersStatsLive({ interval: 1 }))) {
+      for await (const { date, stats } of follow(getClustersStatsLive({ interval: 1 }))) {
         if (unmounted) break;
         value = Object.fromEntries(
-          Object.entries(stats as ClustersStats).map(([key, { cpuPercentage }]) => [
+          Object.entries(stats).map(([key, { cpuPercentage }]) => [
             `Cluster ${key.padStart(2, "0")}`,
             { date, value: cpuPercentage / 100 },
           ]),
@@ -29,7 +28,7 @@
     return () => (unmounted = true);
   });
 
-  let sum = $derived.by<ClustersStats[number]["cpuPercentage"]>(() => {
+  let sum = $derived.by(() => {
     if (!value) return 0;
 
     return Object.values(value).reduce((acc, { value }) => acc + value, 0);

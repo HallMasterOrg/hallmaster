@@ -1,27 +1,18 @@
-import { API_URL } from "$app/env/private";
-import type { Status } from "@hallmaster/backend/schemas";
-import { error } from "@sveltejs/kit";
+import { getRequestEvent } from "$app/server";
 
-export async function getStatus(): Promise<Status> {
-  const response = await fetch(new URL("/api/status", API_URL));
+import { api, unwrap } from "#lib/server/api.ts";
 
-  if (!response.ok) {
-    console.error(await response.text());
-    return error(500, "An error occurred");
-  }
-
-  return (await response.json()) as Status;
+export async function getStatus() {
+  return unwrap(api().status.$get());
 }
 
 // The backend refuses an expired or forged token with a 401 on any protected route.
-export async function hasSession(token: string | undefined) {
-  if (token === undefined) {
+export async function hasSession() {
+  if (getRequestEvent().cookies.get("token") === undefined) {
     return false;
   }
 
-  const response = await fetch(new URL("/api/bot", API_URL), {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const response = await api().bot.$get();
 
   return response.status !== 401;
 }
