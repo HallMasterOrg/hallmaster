@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { getBotProfile } from "$lib/remotes/bot.remote";
   import type { BotDiscordProfile } from "@hallmaster/backend/schemas";
   import { BotIcon } from "@lucide/svelte";
   import { Avatar } from "@skeletonlabs/skeleton-svelte";
+
+  import { getBotProfile } from "#lib/remotes/bot.remote.ts";
 </script>
 
 {#snippet component(data?: BotDiscordProfile)}

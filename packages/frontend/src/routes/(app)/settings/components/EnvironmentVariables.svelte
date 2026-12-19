@@ -1,12 +1,13 @@
 <script lang="ts">
-  import { getEnvironment, updateEnvironment } from "$lib/remotes/bot.remote";
-  import parseDotenv from "$lib/utils/parseDotenv";
-  import toaster from "$lib/utils/toaster";
-  import toastError from "$lib/utils/toastError";
   import { EnvironmentSchema, type EnvironmentVariables } from "@hallmaster/backend/schemas";
-  import { EyeIcon, EyeOffIcon, FileUpIcon, PlusIcon, Trash2Icon } from "@lucide/svelte";
+  import { EyeIcon, EyeOffIcon, FileUpIcon, PlusIcon, TrashIcon } from "@lucide/svelte";
   import type { Attachment } from "svelte/attachments";
   import { slide } from "svelte/transition";
+
+  import { getEnvironment, updateEnvironment } from "#lib/remotes/bot.remote.ts";
+  import parseDotenv from "#lib/utils/parseDotenv.ts";
+  import toaster from "#lib/utils/toaster.ts";
+  import toastError from "#lib/utils/toastError.ts";
 
   const environment = getEnvironment();
   const form = updateEnvironment.preflight(EnvironmentSchema.partial());
@@ -67,7 +68,7 @@
     ];
 
     load(merged);
-    void form.validate({ includeUntouched: true, preflightOnly: true });
+    void form.validate({ all: true, preflightOnly: true });
     toaster.info({
       title: `${imported.length} variable${imported.length === 1 ? "" : "s"} added`,
       description: "Save to keep them",
@@ -115,20 +116,20 @@
     <div class="flex shrink-0 gap-1">
       <button
         type="button"
-        class="btn-icon btn-icon-sm preset-tonal"
+        class="btn-icon preset-tonal btn-icon-sm"
         aria-label={shown ? "Hide values" : "Show values"}
         aria-pressed={shown}
         onclick={() => (shown = !shown)}
       >
         {#if shown}
-          <EyeOffIcon size={16} />
+          <EyeOffIcon />
         {:else}
-          <EyeIcon size={16} />
+          <EyeIcon />
         {/if}
       </button>
 
       <button type="button" class="btn preset-tonal btn-sm" onclick={() => file.click()}>
-        <FileUpIcon size={16} /> Import .env
+        <FileUpIcon /> Import .env
       </button>
       <input
         bind:this={file}
@@ -180,7 +181,7 @@
               aria-label={`Remove ${key}`}
               onclick={() => remove(index)}
             >
-              <Trash2Icon size={16} />
+              <TrashIcon />
             </button>
           </div>
 
@@ -194,7 +195,7 @@
 
   <footer class="flex items-center justify-between gap-2">
     <button type="button" class="btn preset-tonal btn-sm" onclick={add}>
-      <PlusIcon size={16} /> Add variable
+      <PlusIcon /> Add variable
     </button>
 
     <div class="flex gap-2">

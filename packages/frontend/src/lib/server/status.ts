@@ -1,9 +1,9 @@
-import { env } from "$env/dynamic/private";
+import { API_URL } from "$app/env/private";
 import type { Status } from "@hallmaster/backend/schemas";
 import { error } from "@sveltejs/kit";
 
 export async function getStatus(): Promise<Status> {
-  const response = await fetch(new URL("/api/status", env.API_URL));
+  const response = await fetch(new URL("/api/status", API_URL));
 
   if (!response.ok) {
     console.error(await response.text());
@@ -19,7 +19,7 @@ export async function hasSession(token: string | undefined) {
     return false;
   }
 
-  const response = await fetch(new URL("/api/bot", env.API_URL), {
+  const response = await fetch(new URL("/api/bot", API_URL), {
     headers: { Authorization: `Bearer ${token}` },
   });
 

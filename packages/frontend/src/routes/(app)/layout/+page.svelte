@@ -1,8 +1,9 @@
 <script lang="ts">
-  import BoundaryFailed from "$lib/components/BoundaryFailed.svelte";
-  import { getClusters } from "$lib/remotes/clusters.remote";
-  import { LayoutManager } from "$lib/utils/LayoutManager.svelte";
   import { PlusIcon } from "@lucide/svelte";
+
+  import BoundaryFailed from "#lib/components/BoundaryFailed.svelte";
+  import { getClusters } from "#lib/remotes/clusters.remote.ts";
+  import { LayoutManager } from "#lib/utils/LayoutManager.svelte.ts";
 
   import Actions from "./components/Actions.svelte";
   import Cluster from "./components/Cluster.svelte";
@@ -28,7 +29,7 @@
     {/each}
 
     <button
-      class="btn flex aspect-video rounded-lg bg-surface-50-950 btn-lg text-surface-700-300 hover:text-primary-700-300"
+      class="btn flex aspect-video rounded-lg bg-surface-50-950 text-surface-700-300 btn-lg hover:text-primary-700-300"
       aria-label="Add a cluster"
       onclick={() => layout.add()}
     >

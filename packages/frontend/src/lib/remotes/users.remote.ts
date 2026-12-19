@@ -1,5 +1,5 @@
+import { API_URL } from "$app/env/private";
 import { command, form, getRequestEvent, query } from "$app/server";
-import { env } from "$env/dynamic/private";
 import {
   AddUserSchema,
   UserIdSchema,
@@ -33,7 +33,7 @@ async function failed(response: Response) {
 }
 
 export const getUsers = query<Users>(async () => {
-  const response = await fetch(new URL("/api/users", env.API_URL), { headers: authorization() });
+  const response = await fetch(new URL("/api/users", API_URL), { headers: authorization() });
 
   if (response.status === 401) return redirect(303, "/login");
 
@@ -41,7 +41,7 @@ export const getUsers = query<Users>(async () => {
 });
 
 export const addAdmin = form(AddUserSchema, async (payload) => {
-  const response = await fetch(new URL("/api/users", env.API_URL), {
+  const response = await fetch(new URL("/api/users", API_URL), {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authorization() },
     body: JSON.stringify(payload),
@@ -56,7 +56,7 @@ export const addAdmin = form(AddUserSchema, async (payload) => {
 });
 
 export const removeAdmin = command(UserIdSchema, async (id) => {
-  const response = await fetch(new URL(`/api/users/${id}`, env.API_URL), {
+  const response = await fetch(new URL(`/api/users/${id}`, API_URL), {
     method: "DELETE",
     headers: authorization(),
   });
@@ -67,7 +67,7 @@ export const removeAdmin = command(UserIdSchema, async (id) => {
 });
 
 export const transferOwnership = command(UserIdSchema, async (id) => {
-  const response = await fetch(new URL(`/api/users/${id}/ownership`, env.API_URL), {
+  const response = await fetch(new URL(`/api/users/${id}/ownership`, API_URL), {
     method: "POST",
     headers: authorization(),
   });

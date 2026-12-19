@@ -1,8 +1,9 @@
-import { env } from "$env/dynamic/private";
-import { consumeState, loginFailed, redirectUri } from "$lib/server/discord";
-import { getStatus } from "$lib/server/status";
+import { API_URL } from "$app/env/private";
 import type { UserTokenResponse } from "@hallmaster/backend/schemas";
 import { redirect } from "@sveltejs/kit";
+
+import { consumeState, loginFailed, redirectUri } from "#lib/server/discord.ts";
+import { getStatus } from "#lib/server/status.ts";
 
 import type { RequestHandler } from "./$types";
 
@@ -18,7 +19,7 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
     loginFailed("failed");
   }
 
-  const response = await fetch(new URL("/api/auth/discord", env.API_URL), {
+  const response = await fetch(new URL("/api/auth/discord", API_URL), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ code, redirectUri: redirectUri(url) }),

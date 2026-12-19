@@ -1,5 +1,5 @@
+import { API_URL } from "$app/env/private";
 import { command, form, getRequestEvent, query } from "$app/server";
-import { env } from "$env/dynamic/private";
 import {
   UpdateAlertWebhookSchema,
   type Alert,
@@ -28,7 +28,7 @@ async function failed(response: Response) {
 }
 
 async function fetchAlerts(search: string): Promise<Alert[]> {
-  const response = await fetch(new URL(`/api/alerts${search}`, env.API_URL), {
+  const response = await fetch(new URL(`/api/alerts${search}`, API_URL), {
     headers: { Accept: "application/json", ...authorization() },
   });
 
@@ -49,7 +49,7 @@ export const getAlerts = query(() => fetchAlerts(""));
 export const getActiveAlerts = query(() => fetchAlerts("?active=true"));
 
 export const getAlertWebhook = query<AlertWebhook>(async () => {
-  const response = await fetch(new URL("/api/alerts/webhook", env.API_URL), {
+  const response = await fetch(new URL("/api/alerts/webhook", API_URL), {
     headers: authorization(),
   });
 
@@ -60,7 +60,7 @@ export const getAlertWebhook = query<AlertWebhook>(async () => {
 });
 
 export const updateAlertWebhook = form(UpdateAlertWebhookSchema, async (payload) => {
-  const response = await fetch(new URL("/api/alerts/webhook", env.API_URL), {
+  const response = await fetch(new URL("/api/alerts/webhook", API_URL), {
     method: "PUT",
     headers: { "Content-Type": "application/json", ...authorization() },
     body: JSON.stringify(payload),
@@ -72,7 +72,7 @@ export const updateAlertWebhook = form(UpdateAlertWebhookSchema, async (payload)
 });
 
 export const removeAlertWebhook = command(async () => {
-  const response = await fetch(new URL("/api/alerts/webhook", env.API_URL), {
+  const response = await fetch(new URL("/api/alerts/webhook", API_URL), {
     method: "DELETE",
     headers: authorization(),
   });
@@ -83,7 +83,7 @@ export const removeAlertWebhook = command(async () => {
 });
 
 export const testAlertWebhook = command(async () => {
-  const response = await fetch(new URL("/api/alerts/webhook/test", env.API_URL), {
+  const response = await fetch(new URL("/api/alerts/webhook/test", API_URL), {
     method: "POST",
     headers: authorization(),
   });
