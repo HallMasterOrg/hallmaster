@@ -1,41 +1,32 @@
 <script lang="ts">
-  import { InfoIcon, RotateCcwIcon } from "@lucide/svelte";
-  import { Portal, Tooltip } from "@skeletonlabs/skeleton-svelte";
+  import { RotateCcwIcon } from "@lucide/svelte";
 
   import { getRecommendedShards } from "#lib/remotes/bot.remote.ts";
 </script>
 
-<Tooltip>
-  <Tooltip.Trigger>
-    <span class="badge text-primary-600-400">
-      <InfoIcon />
-      <span class="inline-flex items-center gap-1">
-        Recommended amount:
-        <svelte:boundary>
-          <span class="font-bold">{await getRecommendedShards()}</span>
+<svelte:boundary>
+  {const shards = await getRecommendedShards()}
 
-          {#snippet pending()}
-            <div class="size-[1em] placeholder animate-pulse rounded-sm"></div>
-          {/snippet}
+  <p class="text-sm text-surface-700-300">
+    Discord recommends
+    <span class="font-bold text-surface-950-50">{shards} shard{shards === 1 ? "" : "s"}</span>
+    for this bot
+  </p>
 
-          {#snippet failed(_, reset)}
-            <button class="chip-icon preset-tonal p-1" onclick={() => reset()}>
-              <RotateCcwIcon />
-            </button>
-          {/snippet}
-        </svelte:boundary>
-      </span>
-    </span>
-  </Tooltip.Trigger>
-  <Portal>
-    <Tooltip.Positioner>
-      <Tooltip.Content
-        class="card border border-surface-200-800 preset-filled-surface-100-900 px-2 py-1 shadow"
+  {#snippet pending()}
+    <span class="block h-5 placeholder w-64 animate-pulse"></span>
+  {/snippet}
+
+  {#snippet failed(_, reset)}
+    <p class="flex items-center gap-1 text-sm text-surface-700-300">
+      Couldn't get the shards recommended by Discord
+      <button
+        class="btn-icon btn-icon-sm hover:preset-tonal"
+        aria-label="Retry"
+        onclick={() => reset()}
       >
-        <blockquote class="blockquote text-surface-800-200">
-          Recommended number of shards based on bot size
-        </blockquote>
-      </Tooltip.Content>
-    </Tooltip.Positioner>
-  </Portal>
-</Tooltip>
+        <RotateCcwIcon />
+      </button>
+    </p>
+  {/snippet}
+</svelte:boundary>
