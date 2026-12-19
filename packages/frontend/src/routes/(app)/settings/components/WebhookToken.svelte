@@ -35,7 +35,7 @@
   {#if enabled}
     <p class="flex items-center gap-1.5 text-sm">
       <CircleCheckIcon class="size-elem-sm text-success-600-400" />
-      On, your CI can deploy with its token
+      On
     </p>
 
     <ConfirmButton
@@ -50,7 +50,7 @@
   {:else}
     <p class="flex items-center gap-1.5 text-sm text-surface-700-300">
       <CircleOffIcon class="size-elem-sm" />
-      Off, no token yet
+      Off
     </p>
 
     <button
@@ -86,24 +86,14 @@
   </div>
 {/if}
 
-<div class="flex flex-col gap-1.5">
-  <p class="text-xs text-surface-700-300">
-    After pushing a new tag, your CI calls this to redeploy every cluster on it.
-    <a
-      class="anchor"
-      href="https://github.com/hallmasterorg/hallmaster#deploy-from-your-ci"
-      target="_blank"
-      rel="noreferrer"
-    >
-      See an example
-    </a>
-  </p>
-  <dl class="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 text-xs">
-    <dt class="text-surface-700-300">Endpoint</dt>
-    <dd><code class="code">POST /api/webhooks/deploy</code></dd>
-    <dt class="text-surface-700-300">Auth</dt>
-    <dd><code class="code">Bearer &lt;token&gt;</code></dd>
-    <dt class="text-surface-700-300">Body</dt>
-    <dd><code class="code">{`{"tag": "<tag>"}`}</code></dd>
-  </dl>
-</div>
+<p class="text-xs text-surface-700-300">
+  After pushing a new tag, your CI uses this token to redeploy every cluster on it.
+  <a
+    class="anchor"
+    href="https://github.com/hallmasterorg/hallmaster#deploy-from-your-ci"
+    target="_blank"
+    rel="noreferrer"
+  >
+    See an example
+  </a>
+</p>
