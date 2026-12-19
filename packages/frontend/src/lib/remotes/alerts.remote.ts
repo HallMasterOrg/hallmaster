@@ -1,10 +1,10 @@
+import { API_URL } from "$app/env/private";
 import { getRequestEvent, query } from "$app/server";
-import { env } from "$env/dynamic/private";
 import type { Alert } from "@hallmaster/backend/schemas";
 import { error } from "@sveltejs/kit";
 
 async function fetchAlerts(search: string): Promise<Alert[]> {
-  const response = await fetch(new URL(`/api/alerts${search}`, env.API_URL), {
+  const response = await fetch(new URL(`/api/alerts${search}`, API_URL), {
     headers: {
       Accept: "application/json",
       Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,

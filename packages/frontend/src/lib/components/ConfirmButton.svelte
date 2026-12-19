@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { CheckIcon, type Icon } from "@lucide/svelte";
+  import { CheckIcon, type LucideIcon } from "@lucide/svelte";
   import type { ComponentProps } from "svelte";
   import type { HTMLButtonAttributes } from "svelte/elements";
 
-  type IconProps = ComponentProps<typeof Icon> & { icon: typeof Icon };
+  type IconProps = ComponentProps<LucideIcon> & { icon: LucideIcon };
 
   type Props = HTMLButtonAttributes &
     ({ icon: IconProps; label?: string } | { icon?: IconProps; label: string });

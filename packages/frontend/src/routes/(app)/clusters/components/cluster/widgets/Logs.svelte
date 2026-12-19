@@ -1,10 +1,11 @@
 <script lang="ts">
-  import ClusterLogs from "$lib/components/ClusterLogs.svelte";
-  import LiveQueryPing from "$lib/components/LiveQueryPing.svelte";
-  import Widget from "$lib/components/Widget.svelte";
-  import { getClusterLogs, getClusterLogsLive } from "$lib/remotes/clusters.remote";
   import type { Cluster } from "@hallmaster/backend/schemas";
   import { LogsIcon } from "@lucide/svelte";
+
+  import ClusterLogs from "#lib/components/ClusterLogs.svelte";
+  import LiveQueryPing from "#lib/components/LiveQueryPing.svelte";
+  import Widget from "#lib/components/Widget.svelte";
+  import { getClusterLogs, getClusterLogsLive } from "#lib/remotes/clusters.remote.ts";
 
   interface Props {
     id: Cluster["id"];

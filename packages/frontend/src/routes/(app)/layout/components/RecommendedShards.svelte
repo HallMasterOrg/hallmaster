@@ -1,13 +1,14 @@
 <script lang="ts">
-  import { getRecommendedShards } from "$lib/remotes/bot.remote";
   import { InfoIcon, RotateCcwIcon } from "@lucide/svelte";
   import { Portal, Tooltip } from "@skeletonlabs/skeleton-svelte";
+
+  import { getRecommendedShards } from "#lib/remotes/bot.remote.ts";
 </script>
 
 <Tooltip>
   <Tooltip.Trigger>
     <span class="badge text-primary-600-400">
-      <InfoIcon size={14} />
+      <InfoIcon />
       <span class="inline-flex items-center gap-1">
         Recommended amount:
         <svelte:boundary>
@@ -19,7 +20,7 @@
 
           {#snippet failed(_, reset)}
             <button class="chip-icon preset-tonal p-1" onclick={() => reset()}>
-              <RotateCcwIcon size={12} />
+              <RotateCcwIcon />
             </button>
           {/snippet}
         </svelte:boundary>

@@ -1,10 +1,10 @@
 <script lang="ts">
-  import type { Icon } from "@lucide/svelte";
+  import type { LucideIcon } from "@lucide/svelte";
   import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
 
   interface Props extends Omit<HTMLAttributes<HTMLDivElement>, "children"> {
-    icon: typeof Icon;
+    icon: LucideIcon;
     title: string;
     value?: string | number;
     action?: Snippet;
@@ -21,7 +21,7 @@
   <div class="flex items-center justify-between px-2">
     <div class="flex items-center gap-1">
       {const Icon = icon}
-      <Icon size={18} class="text-primary-800-200" />
+      <Icon class="size-elem-lg text-primary-800-200" />
 
       <h3 class="font-bold text-surface-800-200">
         {title}

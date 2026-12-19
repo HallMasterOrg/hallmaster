@@ -1,9 +1,10 @@
 <script lang="ts">
-  import ConfirmButton from "$lib/components/ConfirmButton.svelte";
-  import { getUser, logout } from "$lib/remotes/auth.remote";
   import type { User } from "@hallmaster/backend/schemas";
   import { LogOutIcon, UserIcon } from "@lucide/svelte";
   import { Avatar } from "@skeletonlabs/skeleton-svelte";
+
+  import ConfirmButton from "#lib/components/ConfirmButton.svelte";
+  import { getUser, logout } from "#lib/remotes/auth.remote.ts";
 </script>
 
 {#snippet profile(user?: User)}

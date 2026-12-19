@@ -1,13 +1,13 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import type { Icon } from "@lucide/svelte";
+  import type { LucideIcon } from "@lucide/svelte";
   import { Navigation } from "@skeletonlabs/skeleton-svelte";
 
   import Footer from "./Footer.svelte";
   import Header from "./Header.svelte";
 
   interface Props {
-    items: Record<string, { label: string; icon: typeof Icon; path: string }[]>;
+    items: Record<string, { label: string; icon: LucideIcon; path: string }[]>;
   }
 
   let { items }: Props = $props();
@@ -36,7 +36,7 @@
                 href={path}
                 class={{ "preset-filled-surface-100-900": page.url.pathname.startsWith(path) }}
               >
-                <Icon class="size-4" />
+                <Icon class="size-elem-base" />
                 <Navigation.TriggerText>{label}</Navigation.TriggerText>
               </Navigation.TriggerAnchor>
             {/each}
