@@ -103,7 +103,7 @@ describe("settings", () => {
       webhookId: null,
       enabled: false,
       content: "",
-      kinds: ["STOPPED", "CRASH_LOOP", "OOM_KILLED"],
+      kinds: ["STOPPED", "CRASH_LOOP", "OOM_KILLED", "DEPLOY_FAILED"],
       notifyResolved: false,
       lastDeliveredAt: null,
       lastError: null,
@@ -292,6 +292,19 @@ describe("notifications", () => {
 
     expect(sentMessages()[0]).not.toHaveProperty("content");
     expect(sentMessages()[0].embeds[0].title).toBe("Cluster 02 ran out of memory");
+  });
+
+  it("posts the failed deployments", async () => {
+    givenWebhook(saved({ kinds: ["DEPLOY_FAILED"] }));
+    deliveries({ status: "SENT" });
+
+    AlertWebhookService.alertRaised("bot", alert({ kind: "DEPLOY_FAILED" }));
+    await AlertWebhookService.idle();
+
+    expect(sentMessages()[0].embeds[0]).toMatchObject({
+      title: "Cluster 02 failed to deploy",
+      color: 0xef4444,
+    });
   });
 
   it.each([

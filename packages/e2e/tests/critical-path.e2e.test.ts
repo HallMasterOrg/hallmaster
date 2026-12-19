@@ -9,9 +9,11 @@ import {
   BOT_TOKEN,
   CONTAINER_IMAGE,
   OWNER,
+  READ_ONLY_TEAMMATE,
   RECOMMENDED_SHARDS,
   STRANGER,
   WEBHOOK_URL,
+  TEAMMATE,
 } from "../setup/fixtures";
 import {
   adminRow,
@@ -318,7 +320,7 @@ describe("redeploy", () => {
     await page.goto("/settings");
     await page.getByRole("button", { name: "Redeploy clusters" }).click();
     await page.getByRole("button", { name: "Confirm action" }).click();
-    await visible(page.getByText("Clusters redeployed"));
+    await visible(page.getByText("Redeploying the clusters"));
     await page.getByText("Changes not deployed").waitFor({ state: "hidden" });
 
     expect(containerEnvironment(0)).toContain("LOG_LEVEL=info");
@@ -341,6 +343,26 @@ describe("empty environment", () => {
 
     await page.reload();
     await visible(page.getByText("No variables yet"));
+  });
+});
+
+describe("deploy webhook", () => {
+  it("shows a new token once, then replaces it", async () => {
+    await page.goto("/settings");
+    const token = page.getByLabel("Deploy webhook token");
+
+    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    await expect.poll(() => token.inputValue(), { timeout: 5_000 }).toMatch(/^[\w-]{43}$/);
+    const generated = await token.inputValue();
+    await visible(page.getByText("HallMaster only keeps its hash"));
+
+    await page.getByRole("button", { name: "Regenerate webhook token" }).click();
+    await page.getByRole("button", { name: "Confirm action" }).click();
+    await expect.poll(() => token.inputValue(), { timeout: 5_000 }).not.toBe(generated);
+
+    await page.reload();
+    expect(await token.inputValue()).toBe("");
+    await visible(page.getByRole("button", { name: "Regenerate webhook token" }));
   });
 });
 
@@ -396,6 +418,15 @@ describe("admins", () => {
     await page.getByRole("button", { name: "Add admin" }).click();
 
     await visible(adminRow(page, STRANGER).getByText("Admin", { exact: true }));
+  });
+
+  it("adds the admins and developers of the bot's Discord team", async () => {
+    await page.getByRole("button", { name: "Sync", exact: true }).click();
+
+    await visible(page.getByText("1 member of the Discord team added"));
+    await visible(adminRow(page, TEAMMATE).getByText("Admin", { exact: true }));
+    await visible(adminRow(page, STRANGER));
+    expect(await adminRow(page, READ_ONLY_TEAMMATE).count()).toBe(0);
   });
 
   it("lets the new admin log in without managing the admins", async () => {

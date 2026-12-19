@@ -28,6 +28,10 @@
     STOPPED: { label: "Down", description: "A cluster that should run has stopped" },
     CRASH_LOOP: { label: "Crash loop", description: "A cluster exited 3 times in 10 minutes" },
     OOM_KILLED: { label: "Out of memory", description: "A cluster used all its memory" },
+    DEPLOY_FAILED: {
+      label: "Failed deploy",
+      description: "A cluster was not ready after a deployment",
+    },
   };
 
   fields.set(

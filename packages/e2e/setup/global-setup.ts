@@ -13,9 +13,11 @@ import {
   BOT_TOKEN,
   DISCORD_CLIENT,
   OWNER,
+  READ_ONLY_TEAMMATE,
   RECOMMENDED_SHARDS,
   STRANGER,
   WEBHOOK,
+  TEAMMATE,
 } from "./fixtures";
 
 declare module "vitest" {
@@ -176,6 +178,28 @@ async function answerDiscord(request: IncomingMessage, response: ServerResponse)
     case "GET /test/webhook-messages":
       reply(200, webhookMessages);
       return;
+    case "GET /api/v10/oauth2/applications/@me": {
+      if (authorization !== `Bot ${BOT_TOKEN}`) {
+        reply(401, { message: "401: Unauthorized", code: 0 });
+        return;
+      }
+
+      const member = (user: typeof OWNER, role: string) => ({ user, membership_state: 2, role });
+      reply(200, {
+        id: BOT_ID,
+        name: BOT_PROFILE.username,
+        team: {
+          id: "1",
+          members: [
+            member(OWNER, "admin"),
+            member(STRANGER, "admin"),
+            member(TEAMMATE, "developer"),
+            member(READ_ONLY_TEAMMATE, "read_only"),
+          ],
+        },
+      });
+      return;
+    }
     case "GET /api/v10/gateway/bot":
       if (authorization !== `Bot ${BOT_TOKEN}`) {
         reply(401, { message: "401: Unauthorized", code: 0 });
@@ -244,6 +268,7 @@ export default async function setup(project: TestProject) {
     DISCORD_URL: discordURL,
     DISCORD_CLIENT_ID: DISCORD_CLIENT.id,
     DISCORD_CLIENT_SECRET: DISCORD_CLIENT.secret,
+    CLUSTER_READY_DELAY_SECONDS: "1",
   });
   await waitUntilUp("backend", `http://127.0.0.1:${backendPort}/openapi.json`, backend);
 

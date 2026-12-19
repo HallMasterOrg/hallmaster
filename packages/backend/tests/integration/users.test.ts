@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import prisma from "#lib/database";
+import DiscordService from "#services/discord.service";
 
 import {
   ADMIN,
@@ -161,5 +162,66 @@ describe("ownership", () => {
     });
 
     expect(response.status).toBe(404);
+  });
+});
+
+describe("Discord team", () => {
+  const DEVELOPER = { ...ADMIN, id: "333333333333333333", username: "developer" };
+
+  function teamOf(...users: (typeof ADMIN)[]) {
+    vi.spyOn(DiscordService, "getTeamMembers").mockResolvedValue(
+      users.map((user) => ({ user, membership_state: 2, role: "developer" })),
+    );
+  }
+
+  function addTeam(token = ownerToken) {
+    return request("/users/discord-team", { method: "POST", token });
+  }
+
+  it("adds the team members who cannot log in yet and keeps the others", async () => {
+    const outsider = { ...ADMIN, id: "444444444444444444", username: "outsider" };
+    await addAdmin(ownerToken, outsider);
+    teamOf(OWNER, ADMIN, DEVELOPER);
+
+    const response = await addTeam();
+
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as User[]).map(({ id }) => id).sort()).toEqual([
+      ADMIN.id,
+      DEVELOPER.id,
+    ]);
+    expect((await users()).map(({ id, role }) => ({ id, role }))).toEqual([
+      { id: OWNER.id, role: "OWNER" },
+      { id: outsider.id, role: "ADMIN" },
+      { id: ADMIN.id, role: "ADMIN" },
+      { id: DEVELOPER.id, role: "ADMIN" },
+    ]);
+    expect((await logInWithDiscord(DEVELOPER)).status).toBe(200);
+  });
+
+  it("adds nobody twice", async () => {
+    teamOf(ADMIN);
+    await addTeam();
+
+    const response = await addTeam();
+
+    expect(await response.json()).toEqual([]);
+    expect(await prisma.user.count()).toBe(2);
+  });
+
+  it("explains that the bot has no team", async () => {
+    vi.spyOn(DiscordService, "getTeamMembers").mockResolvedValue(null);
+
+    const response = await addTeam();
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ message: "The bot does not belong to a Discord team" });
+  });
+
+  it("lets only the owner add the team", async () => {
+    await addAdmin(ownerToken, ADMIN);
+    teamOf(DEVELOPER);
+
+    expect((await addTeam(await logIn(ADMIN))).status).toBe(403);
   });
 });

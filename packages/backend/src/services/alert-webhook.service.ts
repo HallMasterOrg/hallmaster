@@ -34,12 +34,14 @@ const LABELS: Record<AlertKind, string> = {
   STOPPED: "down",
   CRASH_LOOP: "crash loop",
   OOM_KILLED: "out of memory",
+  DEPLOY_FAILED: "deploy failed",
 };
 
 const RAISED: Record<AlertKind, { title: (cluster: string) => string; color: number }> = {
   STOPPED: { title: (cluster) => `Cluster ${cluster} is down`, color: COLORS.down },
   CRASH_LOOP: { title: (cluster) => `Cluster ${cluster} is in a crash loop`, color: COLORS.down },
   OOM_KILLED: { title: (cluster) => `Cluster ${cluster} ran out of memory`, color: COLORS.warning },
+  DEPLOY_FAILED: { title: (cluster) => `Cluster ${cluster} failed to deploy`, color: COLORS.down },
 };
 
 const DEFAULT_WEBHOOK: AlertWebhook = {
