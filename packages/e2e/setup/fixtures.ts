@@ -49,3 +49,6 @@ export const READ_ONLY_TEAMMATE = {
   discriminator: "0",
   avatar: null,
 };
+
+export const WEBHOOK = { id: "555555555555555555", token: "e2e-webhook-token" };
+export const WEBHOOK_URL = `https://discord.com/api/webhooks/${WEBHOOK.id}/${WEBHOOK.token}`;
