@@ -41,7 +41,7 @@
   }
 </script>
 
-<div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
   {#if behind > 0}
     <p
       class="flex items-center gap-1.5 text-xs whitespace-nowrap text-warning-600-400"
@@ -55,7 +55,7 @@
   <ConfirmButton
     label="Redeploy clusters"
     icon={{ icon: RotateCwIcon }}
-    class="preset-tonal btn-sm"
+    class="ml-auto preset-tonal btn-sm"
     title={!deployed
       ? "No cluster is deployed yet"
       : updating
