@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import { HistoryIcon, SendIcon } from "@lucide/svelte";
+  import { RotateCcwClockIcon, SendIcon } from "@lucide/svelte";
 
   import { appbar } from "../+layout.svelte";
   import type { LayoutProps } from "./$types";
@@ -8,7 +8,7 @@
   let { children }: LayoutProps = $props();
 
   const tabs = [
-    { label: "History", icon: HistoryIcon, path: "/alerts" },
+    { label: "History", icon: RotateCcwClockIcon, path: "/alerts" },
     { label: "Discord notifications", icon: SendIcon, path: "/alerts/notifications" },
   ];
 </script>
@@ -30,7 +30,7 @@
         ]}
         aria-current={current ? "page" : undefined}
       >
-        <Icon size={16} />
+        <Icon class="size-elem-base" />
         {label}
       </a>
     {/each}

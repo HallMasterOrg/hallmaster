@@ -1,8 +1,4 @@
 <script lang="ts">
-  import { updateAlertWebhook } from "$lib/remotes/alerts.remote";
-  import { getUsers } from "$lib/remotes/users.remote";
-  import toaster from "$lib/utils/toaster";
-  import toastError from "$lib/utils/toastError";
   import {
     AlertKindSchema,
     DISCORD_MESSAGE_MAX_LENGTH,
@@ -12,6 +8,11 @@
   } from "@hallmaster/backend/schemas";
   import { Switch } from "@skeletonlabs/skeleton-svelte";
   import { untrack, type Snippet } from "svelte";
+
+  import { updateAlertWebhook } from "#lib/remotes/alerts.remote.ts";
+  import { getUsers } from "#lib/remotes/users.remote.ts";
+  import toaster from "#lib/utils/toaster.ts";
+  import toastError from "#lib/utils/toastError.ts";
 
   import WebhookStatus from "./WebhookStatus.svelte";
 

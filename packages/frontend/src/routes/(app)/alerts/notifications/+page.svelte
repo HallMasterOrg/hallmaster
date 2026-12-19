@@ -1,6 +1,6 @@
 <script lang="ts">
-  import BoundaryFailed from "$lib/components/BoundaryFailed.svelte";
-  import { getAlertWebhook } from "$lib/remotes/alerts.remote";
+  import BoundaryFailed from "#lib/components/BoundaryFailed.svelte";
+  import { getAlertWebhook } from "#lib/remotes/alerts.remote.ts";
 
   import WebhookForm from "./components/WebhookForm.svelte";
 
