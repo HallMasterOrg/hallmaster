@@ -7,8 +7,9 @@
     type AlertWebhook,
   } from "@hallmaster/backend/schemas";
   import { Switch } from "@skeletonlabs/skeleton-svelte";
-  import { untrack, type Snippet } from "svelte";
+  import { untrack } from "svelte";
 
+  import Section from "#lib/components/Section.svelte";
   import { updateAlertWebhook } from "#lib/remotes/alerts.remote.ts";
   import { getUsers } from "#lib/remotes/users.remote.ts";
   import toaster from "#lib/utils/toaster.ts";
@@ -54,20 +55,6 @@
     void form.validate({ preflightOnly: true });
   }
 </script>
-
-{#snippet section(title: string, hint: string, body: Snippet)}
-  <section
-    class="grid gap-x-8 gap-y-3 border-t border-surface-200-800 py-5 md:grid-cols-[12rem_1fr]"
-  >
-    <div>
-      <h3 class="text-sm font-bold">{title}</h3>
-      <p class="text-xs text-surface-700-300">{hint}</p>
-    </div>
-    <div class="flex min-w-0 flex-col gap-2">
-      {@render body()}
-    </div>
-  </section>
-{/snippet}
 
 {#snippet issue(message: string | undefined)}
   {#if message}
@@ -193,9 +180,15 @@
     <input {...fields.enabled.as("hidden", fields.enabled.value() ?? false)} />
   </header>
 
-  {@render section("Webhook", "Channel settings › Integrations › Webhooks", webhookBody)}
-  {@render section("Mentions", "Who gets pinged with each alert", mentionsBody)}
-  {@render section("Alerts", "What gets posted", alertsBody)}
+  <Section title="Webhook" hint="Channel settings › Integrations › Webhooks">
+    {@render webhookBody()}
+  </Section>
+  <Section title="Mentions" hint="Who gets pinged with each alert">
+    {@render mentionsBody()}
+  </Section>
+  <Section title="Alerts" hint="What gets posted">
+    {@render alertsBody()}
+  </Section>
 
   <footer class="flex justify-end border-t border-surface-200-800 pt-4">
     <button class="btn preset-filled-primary-500 btn-sm" disabled={!!updateAlertWebhook.pending}>
