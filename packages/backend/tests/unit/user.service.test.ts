@@ -8,6 +8,7 @@ import UserService from "#services/user.service";
 vi.mock("#repositories/user.repository", () => ({
   default: {
     create: vi.fn(),
+    createAdmins: vi.fn(),
     deleteAdminById: vi.fn(),
     findById: vi.fn(),
     findMany: vi.fn(),
@@ -22,6 +23,7 @@ vi.mock("#repositories/bot.repository", () => ({
 vi.mock("#services/discord.service", () => ({
   default: {
     avatarUrl: vi.fn(),
+    getTeamMembers: vi.fn(),
     getUserById: vi.fn(),
   },
 }));
@@ -133,6 +135,73 @@ describe("add an admin", () => {
       message: "A bot cannot be an admin",
     });
     expect(UserRepository.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("add the Discord team", () => {
+  function member(id: string, role: string, membership_state = 2) {
+    return {
+      user: { id, username: `user-${id}`, global_name: null, discriminator: "0", avatar: null },
+      membership_state,
+      role,
+    };
+  }
+
+  it("adds the admins and developers who accepted their invitation", async () => {
+    vi.mocked(DiscordService.getTeamMembers).mockResolvedValue([
+      member("333333333333333333", "admin"),
+      member("444444444444444444", "developer"),
+      member("555555555555555555", "read_only"),
+      member("666666666666666666", "admin", 1),
+    ]);
+    vi.mocked(UserRepository.createAdmins).mockResolvedValue([]);
+
+    await UserService.addDiscordTeam();
+
+    expect(DiscordService.getTeamMembers).toHaveBeenCalledWith("token");
+    expect(UserRepository.createAdmins).toHaveBeenCalledWith([
+      {
+        id: "333333333333333333",
+        username: "user-333333333333333333",
+        displayName: null,
+        avatar: null,
+      },
+      {
+        id: "444444444444444444",
+        username: "user-444444444444444444",
+        displayName: null,
+        avatar: null,
+      },
+    ]);
+  });
+
+  it("returns only the members it added", async () => {
+    vi.mocked(DiscordService.getTeamMembers).mockResolvedValue([
+      member(owner.id, "admin"),
+      member(admin.id, "admin"),
+    ]);
+    vi.mocked(UserRepository.createAdmins).mockResolvedValue([admin]);
+
+    expect(await UserService.addDiscordTeam()).toEqual([
+      expect.objectContaining({ id: admin.id, role: "ADMIN" }),
+    ]);
+  });
+
+  it("explains that the bot has no team", async () => {
+    vi.mocked(DiscordService.getTeamMembers).mockResolvedValue(null);
+
+    await expect(UserService.addDiscordTeam()).rejects.toMatchObject({
+      status: 409,
+      message: "The bot does not belong to a Discord team",
+    });
+    expect(UserRepository.createAdmins).not.toHaveBeenCalled();
+  });
+
+  it("needs the bot to read its team", async () => {
+    vi.mocked(BotRepository.findFirstIdAndToken).mockResolvedValue(null);
+
+    await expect(UserService.addDiscordTeam()).rejects.toMatchObject({ status: 409 });
+    expect(DiscordService.getTeamMembers).not.toHaveBeenCalled();
   });
 });
 

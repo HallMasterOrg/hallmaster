@@ -17,6 +17,17 @@ export const DiscordUserSchema = z.object({
 });
 export type DiscordUser = z.infer<typeof DiscordUserSchema>;
 
+export const DiscordTeamMemberSchema = z.object({
+  user: DiscordUserSchema,
+  membership_state: z.number().int(),
+  role: z.string(),
+});
+export type DiscordTeamMember = z.infer<typeof DiscordTeamMemberSchema>;
+
+export const DiscordApplicationSchema = z.object({
+  team: z.object({ members: z.array(DiscordTeamMemberSchema) }).nullable(),
+});
+
 export const DiscordAccessTokenSchema = z.object({
   access_token: z.string(),
 });

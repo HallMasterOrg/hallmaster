@@ -215,3 +215,27 @@ describe("user by id", () => {
     });
   });
 });
+
+describe("team members", () => {
+  const member = {
+    user: { id: "42", username: "dev", global_name: null, discriminator: "0", avatar: null },
+    membership_state: 2,
+    role: "developer",
+  };
+
+  it("lists the members of the team that owns the bot", async () => {
+    respond(200, { id: "1", name: "bot", team: { id: "7", members: [member] } });
+
+    expect(await DiscordService.getTeamMembers("token")).toEqual([member]);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://discord.com/api/v10/oauth2/applications/@me",
+      expect.objectContaining({ headers: { Authorization: "Bot token" } }),
+    );
+  });
+
+  it("returns null when a single user owns the bot", async () => {
+    respond(200, { id: "1", name: "bot", team: null });
+
+    expect(await DiscordService.getTeamMembers("token")).toBeNull();
+  });
+});

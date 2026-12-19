@@ -9,8 +9,10 @@ import {
   BOT_TOKEN,
   CONTAINER_IMAGE,
   OWNER,
+  READ_ONLY_TEAMMATE,
   RECOMMENDED_SHARDS,
   STRANGER,
+  TEAMMATE,
 } from "../setup/fixtures";
 import {
   adminRow,
@@ -379,6 +381,15 @@ describe("admins", () => {
     await page.getByRole("button", { name: "Add admin" }).click();
 
     await visible(adminRow(page, STRANGER).getByText("Admin", { exact: true }));
+  });
+
+  it("adds the admins and developers of the bot's Discord team", async () => {
+    await page.getByRole("button", { name: "Sync", exact: true }).click();
+
+    await visible(page.getByText("1 member of the Discord team added"));
+    await visible(adminRow(page, TEAMMATE).getByText("Admin", { exact: true }));
+    await visible(adminRow(page, STRANGER));
+    expect(await adminRow(page, READ_ONLY_TEAMMATE).count()).toBe(0);
   });
 
   it("lets the new admin log in without managing the admins", async () => {
