@@ -1,14 +1,15 @@
 <script lang="ts">
+  import type { Cluster } from "@hallmaster/backend/schemas";
+  import { PlayIcon, RotateCcwIcon, SquareIcon } from "@lucide/svelte";
+
   import {
     getClusters,
     restartCluster,
     startCluster,
     stopCluster,
-  } from "$lib/remotes/clusters.remote";
-  import toaster from "$lib/utils/toaster";
-  import toastError from "$lib/utils/toastError";
-  import type { Cluster } from "@hallmaster/backend/schemas";
-  import { PlayIcon, RotateCcwIcon, SquareIcon } from "@lucide/svelte";
+  } from "#lib/remotes/clusters.remote.ts";
+  import toaster from "#lib/utils/toaster.ts";
+  import toastError from "#lib/utils/toastError.ts";
 
   type Props = {
     id: Cluster["id"];

@@ -1,7 +1,8 @@
 <script lang="ts">
-  import Widget from "$lib/components/Widget.svelte";
   import type { Cluster } from "@hallmaster/backend/schemas";
   import { BoxIcon } from "@lucide/svelte";
+
+  import Widget from "#lib/components/Widget.svelte";
 
   interface Props {
     shards: Cluster["shardIds"];

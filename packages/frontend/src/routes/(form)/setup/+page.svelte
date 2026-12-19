@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BotIcon, UserIcon, type Icon } from "@lucide/svelte";
+  import { BotIcon, UserIcon, type LucideIcon } from "@lucide/svelte";
   import { Steps } from "@skeletonlabs/skeleton-svelte";
   import type { Component } from "svelte";
 
@@ -9,7 +9,7 @@
 
   type Step = {
     title: string;
-    icon: typeof Icon;
+    icon: LucideIcon;
     content: Component;
   };
 
@@ -26,7 +26,7 @@
 <Steps {step} count={steps.length}>
   {const Icon = steps[step].icon}
   <div class="flex justify-center gap-2">
-    <Icon class="flex-2" size={64} />
+    <Icon class="size-elem-6xl flex-2" />
     <div class="flex-5">
       <p class="text-sm font-bold">Welcome aboard</p>
       <p class="text-xs">Let's set things up in a few clicks.</p>
@@ -38,7 +38,7 @@
       {const IndicatorIcon = icon}
       <Steps.Item {index}>
         <Steps.Indicator>
-          <IndicatorIcon size={16} />
+          <IndicatorIcon class="size-elem-base" />
         </Steps.Indicator>
         <span class="capitalize">{title}</span>
         <Steps.Separator />

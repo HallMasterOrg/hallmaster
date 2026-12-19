@@ -1,6 +1,5 @@
+import { API_URL } from "$app/env/private";
 import { command, getRequestEvent, query } from "$app/server";
-import { env } from "$env/dynamic/private";
-import BatchStream from "$lib/utils/BatchStream";
 import {
   ClusterIdSchema,
   ClusterLogsQuerySchema,
@@ -16,11 +15,13 @@ import {
 import { error, redirect } from "@sveltejs/kit";
 import { EventSourceParserStream, type EventSourceMessage } from "eventsource-parser/stream";
 
+import BatchStream from "#lib/utils/BatchStream.ts";
+
 async function clusterAction(
   id: Cluster["id"],
   action: "start" | "stop" | "restart",
 ): Promise<void> {
-  const response = await fetch(new URL(`/api/clusters/${id}/${action}`, env.API_URL), {
+  const response = await fetch(new URL(`/api/clusters/${id}/${action}`, API_URL), {
     method: "POST",
     headers: {
       Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
@@ -50,7 +51,7 @@ async function clustersBatchAction<I = Cluster["id"]>(
 ): Promise<(arg: I, index: number) => unknown> {
   const promises = await Promise.all(
     ids.map((id) =>
-      fetch(new URL(`/api/clusters/${String(id)}/${action}`, env.API_URL), {
+      fetch(new URL(`/api/clusters/${String(id)}/${action}`, API_URL), {
         method: "POST",
         headers: {
           Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
@@ -92,12 +93,12 @@ export const restartCluster = command(
 export const stopCluster = command(ClusterIdSchema, async (id) => await clusterAction(id, "stop"));
 
 export const getClusterLogs = query(
-  ClusterLogsQuerySchema.extend({
-    id: ClusterIdSchema,
-  }),
+  ClusterLogsQuerySchema.extend({ id: ClusterIdSchema }),
   async ({ id }): Promise<ClusterLogs> => {
-    const response = await fetch(new URL(`/api/clusters/${id}/logs`, env.API_URL), {
-      headers: { Authorization: `Bearer ${getRequestEvent().cookies.get("token")}` },
+    const response = await fetch(new URL(`/api/clusters/${id}/logs`, API_URL), {
+      headers: {
+        Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
+      },
     });
 
     switch (response.status) {
@@ -116,7 +117,7 @@ export const getClusterLogs = query(
 );
 
 export const getClusterLogsLive = query.live(ClusterIdSchema, async function* (id) {
-  const response = await fetch(new URL(`/api/clusters/${id}/logs/sse`, env.API_URL), {
+  const response = await fetch(new URL(`/api/clusters/${id}/logs/sse`, API_URL), {
     headers: {
       Accept: "text/event-stream",
       Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
@@ -133,8 +134,7 @@ export const getClusterLogsLive = query.live(ClusterIdSchema, async function* (i
       const chunks = response.body
         .pipeThrough(new TextDecoderStream())
         .pipeThrough(new EventSourceParserStream())
-        .pipeThrough(new BatchStream())
-        // @ts-ignore svelte-check false positive
+        .pipeThrough(new BatchStream()) // @ts-ignore svelte-check false positive
         .values();
 
       for await (const chunk of chunks) {
@@ -154,7 +154,7 @@ export const getClusterLogsLive = query.live(ClusterIdSchema, async function* (i
 });
 
 export const getClusterStatsLive = query.live(ClusterIdSchema, async function* (id) {
-  const response = await fetch(new URL(`/api/clusters/${id}/stats/sse`, env.API_URL), {
+  const response = await fetch(new URL(`/api/clusters/${id}/stats/sse`, API_URL), {
     headers: {
       Accept: "text/event-stream",
       Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
@@ -170,12 +170,12 @@ export const getClusterStatsLive = query.live(ClusterIdSchema, async function* (
 
       const chunks = response.body
         .pipeThrough(new TextDecoderStream())
-        .pipeThrough(new EventSourceParserStream())
-        // @ts-ignore svelte-check false positive
+        .pipeThrough(new EventSourceParserStream()) // @ts-ignore svelte-check false positive
         .values();
 
       for await (const chunk of chunks)
         yield { ...(JSON.parse(chunk.data) as ClusterStats), date: new Date() };
+
       return;
     }
     case 400:
@@ -192,7 +192,7 @@ export const getClusterStatsLive = query.live(ClusterIdSchema, async function* (
 });
 
 export const getClusters = query(async (): Promise<Cluster[]> => {
-  const response = await fetch(new URL("/api/clusters", env.API_URL), {
+  const response = await fetch(new URL("/api/clusters", API_URL), {
     headers: {
       Accept: "application/json",
       Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
@@ -214,7 +214,7 @@ export const getClusters = query(async (): Promise<Cluster[]> => {
 });
 
 export const getOutdatedClusters = query(async (): Promise<Cluster["id"][]> => {
-  const response = await fetch(new URL("/api/clusters/outdated", env.API_URL), {
+  const response = await fetch(new URL("/api/clusters/outdated", API_URL), {
     headers: {
       Accept: "application/json",
       Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
@@ -236,15 +236,12 @@ export const getOutdatedClusters = query(async (): Promise<Cluster["id"][]> => {
 export const getClustersStatsHistory = query(
   ClusterStatsHistoryRangeSchema,
   async (range): Promise<ClustersStatsHistory | null> => {
-    const response = await fetch(
-      new URL(`/api/clusters/stats/history?range=${range}`, env.API_URL),
-      {
-        headers: {
-          Accept: "application/json",
-          Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
-        },
+    const response = await fetch(new URL(`/api/clusters/stats/history?range=${range}`, API_URL), {
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
       },
-    );
+    });
 
     switch (response.status) {
       case 200:
@@ -260,7 +257,7 @@ export const getClustersStatsHistory = query(
 );
 
 export const getClustersLive = query.live(async function* () {
-  const response = await fetch(new URL("/api/clusters/sse", env.API_URL), {
+  const response = await fetch(new URL("/api/clusters/sse", API_URL), {
     headers: {
       Accept: "text/event-stream",
       Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
@@ -276,8 +273,7 @@ export const getClustersLive = query.live(async function* () {
 
       const chunks = response.body
         .pipeThrough(new TextDecoderStream())
-        .pipeThrough(new EventSourceParserStream())
-        // @ts-ignore svelte-check false positive
+        .pipeThrough(new EventSourceParserStream()) // @ts-ignore svelte-check false positive
         .values();
 
       for await (const clusters of chunks)
@@ -296,15 +292,12 @@ export const getClustersLive = query.live(async function* () {
 export const getClustersStatsLive = query.live(
   SseIntervalQuerySchema,
   async function* ({ interval }) {
-    const response = await fetch(
-      new URL(`/api/clusters/stats/sse?interval=${interval}`, env.API_URL),
-      {
-        headers: {
-          Accept: "text/event-stream",
-          Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
-        },
+    const response = await fetch(new URL(`/api/clusters/stats/sse?interval=${interval}`, API_URL), {
+      headers: {
+        Accept: "text/event-stream",
+        Authorization: `Bearer ${getRequestEvent().cookies.get("token")}`,
       },
-    );
+    });
 
     switch (response.status) {
       case 200: {
@@ -315,12 +308,12 @@ export const getClustersStatsLive = query.live(
 
         const chunks = response.body
           .pipeThrough(new TextDecoderStream())
-          .pipeThrough(new EventSourceParserStream())
-          // @ts-ignore svelte-check false positive
+          .pipeThrough(new EventSourceParserStream()) // @ts-ignore svelte-check false positive
           .values();
 
         for await (const chunk of chunks)
           yield { ...(JSON.parse(chunk.data) as ClustersStats), date: new Date() };
+
         return;
       }
       case 401:

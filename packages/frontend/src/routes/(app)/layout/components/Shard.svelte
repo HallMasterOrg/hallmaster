@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { LayoutManager } from "$lib/utils/LayoutManager.svelte";
+  import { LayoutManager } from "#lib/utils/LayoutManager.svelte.ts";
 
   type Shards = NonNullable<LayoutManager["clusters"][number]["shards"]>;
   interface Props {
