@@ -7,6 +7,6 @@
 
 {@render appbar(["Administration", "Settings"])}
 
-<main class="mx-auto flex max-w-2xl flex-col gap-4">
+<main class="mx-auto flex max-w-4xl flex-col">
   {@render children()}
 </main>

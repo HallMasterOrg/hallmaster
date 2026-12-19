@@ -21,6 +21,13 @@ export default class UserRepository {
     }
   }
 
+  static async createAdmins(data: Omit<Prisma.UserCreateManyInput, "role">[]) {
+    return prisma.user.createManyAndReturn({
+      data: data.map((user) => ({ ...user, role: "ADMIN" as const })),
+      skipDuplicates: true,
+    });
+  }
+
   static async findById(id: User["id"]) {
     return prisma.user.findUnique({ where: { id } });
   }

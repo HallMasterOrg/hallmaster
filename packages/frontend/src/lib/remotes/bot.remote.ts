@@ -63,3 +63,16 @@ export const updateBotLayout = command(UpdateClustersSchema, async (json) => {
   getClusters().set(await unwrap(api().clusters.$put({ json })));
   await getOutdatedClusters().refresh();
 });
+
+export const redeployClusters = command(async () => {
+  getClusters().set(await unwrap(api().clusters.redeploy.$post()));
+});
+
+export const getWebhook = query(async () => unwrap(api().bot.webhook.$get(), botRequired));
+
+export const generateWebhookToken = command(async () => {
+  const { token } = await unwrap(api().bot.webhook.token.$post());
+  getWebhook().set({ enabled: true });
+
+  return token;
+});

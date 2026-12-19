@@ -95,6 +95,45 @@ const userController = new Hono<AuthEnv>()
       return c.json(user, 201);
     },
   )
+  .post(
+    "/discord-team",
+    describeRoute({
+      tags,
+      description:
+        "Give admin access to the members of the bot's Discord team who cannot log in yet. Members with the admin or developer role who accepted their invitation are added, nobody is removed",
+      responses: {
+        200: {
+          description: "The members who were added",
+          content: {
+            "application/json": { schema: resolver(UsersSchema) },
+          },
+        },
+        409: {
+          description: "Conflict",
+          content: {
+            "application/json": {
+              schema: resolver(ApiErrorSchema),
+              examples: {
+                "No team": { value: { message: "The bot does not belong to a Discord team" } },
+                "No bot": { value: { message: "Register the bot before adding admins" } },
+              },
+            },
+          },
+        },
+        424: {
+          description: "Failed Dependency",
+          content: {
+            "application/json": {
+              schema: resolver(ApiErrorSchema),
+              example: { message: "Discord API is unreachable or timed out" },
+            },
+          },
+        },
+      },
+    }),
+    ...ownerOnly,
+    async (c) => c.json(await UserService.addDiscordTeam()),
+  )
   .delete(
     "/:id",
     describeRoute({

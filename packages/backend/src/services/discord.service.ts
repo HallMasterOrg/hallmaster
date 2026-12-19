@@ -10,10 +10,16 @@ import env from "#lib/env";
 import type { BotDiscordProfile } from "#schemas/bot.schema";
 import {
   DiscordAccessTokenSchema,
+  DiscordApplicationSchema,
+  DiscordErrorSchema,
   DiscordGatewayBotSchema,
   DiscordUserSchema,
   type DiscordGatewayBot,
+  type DiscordTeamMember,
   type DiscordUser,
+  type DiscordWebhook,
+  type DiscordWebhookDelivery,
+  type DiscordWebhookMessage,
 } from "#schemas/discord.schema";
 
 type DiscordRequestInit = RequestInit & {
@@ -105,6 +111,16 @@ export default class DiscordService {
     });
   }
 
+  public static async getTeamMembers(token: string): Promise<DiscordTeamMember[] | null> {
+    const { team } = await this.botRequest(
+      "/oauth2/applications/@me",
+      token,
+      DiscordApplicationSchema,
+    );
+
+    return team?.members ?? null;
+  }
+
   public static authorizationUrl(redirectUri: string, state: string) {
     const url = new URL("/oauth2/authorize", env.DISCORD_URL);
     url.search = new URLSearchParams({
@@ -140,5 +156,59 @@ export default class DiscordService {
     return await this.request("/users/@me", DiscordUserSchema, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
+  }
+
+  private static async readError(response: Response) {
+    const body: unknown = await response.json().catch(() => ({}));
+    const parsed = DiscordErrorSchema.safeParse(body);
+
+    return parsed.success ? parsed.data : {};
+  }
+
+  public static async executeWebhook(
+    { id, token }: DiscordWebhook,
+    message: DiscordWebhookMessage,
+  ): Promise<DiscordWebhookDelivery> {
+    const response = await fetch(`${this.DISCORD_API_BASE_URL}/webhooks/${id}/${token}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(message),
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => undefined);
+
+    if (response === undefined) {
+      return { status: "UNAVAILABLE", reason: "Discord API is unreachable or timed out" };
+    }
+
+    if (response.ok) return { status: "SENT" };
+
+    const error = await this.readError(response);
+
+    if (response.status === 429) {
+      return {
+        status: "RATE_LIMITED",
+        reason: "Discord is rate limiting the webhook",
+        retryAfterMs: Math.ceil((error.retry_after ?? 1) * 1_000),
+      };
+    }
+
+    if (response.status >= 500) {
+      return {
+        status: "UNAVAILABLE",
+        reason: `Discord API returned a ${response.status} ${response.statusText}`,
+      };
+    }
+
+    if (response.status === 401 || response.status === 404) {
+      return {
+        status: "REFUSED",
+        reason: "Discord does not know this webhook anymore, paste a new URL",
+      };
+    }
+
+    return {
+      status: "REFUSED",
+      reason: `Discord refused the message: ${error.message ?? `${response.status} ${response.statusText}`}`,
+    };
   }
 }

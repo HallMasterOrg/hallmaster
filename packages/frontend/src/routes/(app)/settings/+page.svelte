@@ -1,48 +1,50 @@
 <script lang="ts">
-  import {
-    BracesIcon,
-    ContainerIcon,
-    RectangleEllipsisIcon,
-    SaveIcon,
-    TextCursorIcon,
-  } from "@lucide/svelte";
+  import { BracesIcon, ContainerIcon, VariableIcon, WebhookIcon } from "@lucide/svelte";
   import { Switch } from "@skeletonlabs/skeleton-svelte";
   import { slide } from "svelte/transition";
 
   import BoundaryFailed from "#lib/components/BoundaryFailed.svelte";
   import LabeledInput from "#lib/components/LabeledInput.svelte";
+  import Section from "#lib/components/Section.svelte";
   import { getContainerImage, updateBotImage, updateBotToken } from "#lib/remotes/bot.remote.ts";
   import toaster from "#lib/utils/toaster.ts";
   import toastError from "#lib/utils/toastError.ts";
 
   import EnvironmentVariables from "./components/EnvironmentVariables.svelte";
   import RedeployClusters from "./components/RedeployClusters.svelte";
+  import WebhookToken from "./components/WebhookToken.svelte";
+
+  const needsRedeploy = (title: string) => ({
+    title,
+    description: "Redeploy the clusters to apply it",
+  });
 </script>
 
-<header class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-  <h6 class="h6 font-normal">Deployment</h6>
+{#snippet issue(issues: { message: string }[] | undefined)}
+  {#if issues?.[0]}
+    <p class="text-xs text-error-500" role="alert">{issues[0].message}</p>
+  {/if}
+{/snippet}
 
+<header class="pb-5">
   <svelte:boundary>
     <RedeployClusters />
 
     {#snippet pending()}
-      <div class="h-8 placeholder w-44 animate-pulse"></div>
+      <div class="ml-auto h-8 placeholder w-44 animate-pulse"></div>
     {/snippet}
   </svelte:boundary>
 </header>
 
-<div class="flex flex-col gap-4">
+<Section title="Image" icon={ContainerIcon} hint="What the clusters run">
   <svelte:boundary>
     <form
       {...updateBotImage.enhance(({ submit, element }) => {
         toaster.promise(submit(), {
-          loading: { title: "Updating deployment config.." },
+          loading: { title: "Saving the image.." },
           success: () => {
             element.reset();
-            return {
-              title: "Successfully applied deployment config",
-              description: "Redeploy the clusters to apply it",
-            };
+            return needsRedeploy("Image saved");
           },
           error: toastError,
         });
@@ -52,33 +54,34 @@
       {const defaultValues = await getContainerImage()}
       {let authentication = $state(!!defaultValues.username)}
 
-      <LabeledInput
-        label="Container image url"
-        icon={ContainerIcon}
-        placeholder="ghcr.io/image:tag"
-        required
-        {...updateBotImage.fields.url.as("text", defaultValues.url)}
-        issues={updateBotImage.fields.url.issues()}
-      >
-        {#snippet suffix()}
+      <div class="flex flex-col gap-1">
+        <div class="input flex items-center gap-1 overflow-hidden">
+          <input
+            class="grow font-mono text-sm"
+            placeholder="ghcr.io/image:tag"
+            aria-label="Container image url"
+            required
+            {...updateBotImage.fields.url.as("text", defaultValues.url)}
+          />
           <button
-            class="btn-icon text-primary-700-300 btn-icon-sm"
+            class="btn btn-sm hover:preset-tonal"
+            aria-label="Save the image"
             disabled={!!updateBotImage.pending}
           >
-            <SaveIcon />
+            Save
           </button>
-        {/snippet}
-      </LabeledInput>
+        </div>
+        {@render issue(updateBotImage.fields.url.issues())}
+      </div>
 
       <Switch
-        defaultChecked={authentication}
         checked={authentication}
         onCheckedChange={(details) => (authentication = details.checked)}
       >
         <Switch.Control>
           <Switch.Thumb />
         </Switch.Control>
-        <Switch.Label>Registry authentication</Switch.Label>
+        <Switch.Label class="text-sm">Private registry</Switch.Label>
         <Switch.HiddenInput />
       </Switch>
 
@@ -86,7 +89,6 @@
         <div class="grid grid-cols-2 gap-2" transition:slide={{ duration: 150 }}>
           <LabeledInput
             label="Username"
-            icon={TextCursorIcon}
             required
             {...updateBotImage.fields.username.as("text", defaultValues.username ?? "")}
             issues={updateBotImage.fields.username.issues()}
@@ -94,7 +96,6 @@
 
           <LabeledInput
             label="Password"
-            icon={RectangleEllipsisIcon}
             required
             {...updateBotImage.fields.password.as("password")}
             issues={updateBotImage.fields.password.issues()}
@@ -103,58 +104,75 @@
       {/if}
     </form>
 
+    {#snippet pending()}
+      <div class="h-10 placeholder animate-pulse"></div>
+    {/snippet}
+
     {#snippet failed(error, reset)}
       <BoundaryFailed {error} {reset} />
     {/snippet}
   </svelte:boundary>
+</Section>
 
-  <hr class="hr" />
-
+<Section title="Bot token" icon={BracesIcon} hint="Developer portal › Bot">
   <form
     {...updateBotToken.enhance(({ submit, element }) => {
       toaster.promise(submit(), {
-        loading: { title: "Updating token.." },
+        loading: { title: "Saving the token.." },
         success: () => {
           element.reset();
-          return {
-            title: "Successfully registered token",
-            description: "Redeploy the clusters to apply it",
-          };
+          return needsRedeploy("Token saved");
         },
         error: toastError,
       });
     })}
+    class="flex flex-col gap-1"
   >
-    <LabeledInput
-      label="Bot token"
-      icon={BracesIcon}
-      placeholder="8f0a2f30b4e738362ee19e8e572edb8a"
-      required
-      {...updateBotToken.fields.token.as("password")}
-      issues={updateBotToken.fields.token.issues()}
-    >
-      {#snippet suffix()}
-        <button
-          class="btn-icon text-primary-700-300 btn-icon-sm"
-          disabled={!!updateBotToken.pending}
-        >
-          <SaveIcon />
-        </button>
-      {/snippet}
-    </LabeledInput>
+    <div class="input flex items-center gap-1 overflow-hidden">
+      <input
+        class="grow font-mono text-sm"
+        placeholder="Paste a new token to replace the saved one"
+        aria-label="Bot token"
+        autocomplete="off"
+        required
+        {...updateBotToken.fields.token.as("password")}
+      />
+      <button
+        class="btn btn-sm hover:preset-tonal"
+        aria-label="Save the bot token"
+        disabled={!!updateBotToken.pending}
+      >
+        Save
+      </button>
+    </div>
+    {@render issue(updateBotToken.fields.token.issues())}
   </form>
+</Section>
 
-  <hr class="hr" />
-
+<Section title="Environment" icon={VariableIcon} hint="Passed to every cluster">
   <svelte:boundary>
     <EnvironmentVariables />
 
     {#snippet pending()}
-      <div class="h-40 placeholder animate-pulse"></div>
+      <div class="h-20 placeholder animate-pulse"></div>
     {/snippet}
 
     {#snippet failed(error, reset)}
       <BoundaryFailed {error} {reset} />
     {/snippet}
   </svelte:boundary>
-</div>
+</Section>
+
+<Section title="CI deploys" icon={WebhookIcon} hint="Deploy a new image tag from your CI">
+  <svelte:boundary>
+    <WebhookToken />
+
+    {#snippet pending()}
+      <div class="h-10 placeholder animate-pulse"></div>
+    {/snippet}
+
+    {#snippet failed(error, reset)}
+      <BoundaryFailed {error} {reset} />
+    {/snippet}
+  </svelte:boundary>
+</Section>

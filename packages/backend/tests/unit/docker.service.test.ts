@@ -1,14 +1,16 @@
 import { once } from "node:events";
 import { PassThrough, Readable } from "node:stream";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { DockerAPIHttpError } from "@hallmaster/docker.js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import DockerService from "#services/docker.service";
 
 const { containers, images, streamAPICall } = vi.hoisted(() => ({
   containers: {
     create: vi.fn(),
+    get: vi.fn(),
     list: vi.fn(),
     remove: vi.fn(),
     stats: vi.fn(),
@@ -20,6 +22,8 @@ const { containers, images, streamAPICall } = vi.hoisted(() => ({
   },
   streamAPICall: vi.fn(),
 }));
+
+vi.mock("node:timers/promises", () => ({ setTimeout: vi.fn() }));
 
 vi.mock("@hallmaster/docker.js", () => ({
   DockerAPIHttpError: class extends Error {
@@ -284,5 +288,166 @@ describe("cluster events", () => {
 
     await expect(next).resolves.toEqual({ done: true, value: undefined });
     expect(response.destroyed).toBe(true);
+  });
+});
+
+describe("deployment pull", () => {
+  const image = {
+    serverName: "registry.example.com:5000",
+    image: "bot",
+    tag: "2.0",
+    username: "ci",
+    password: "secret",
+  };
+
+  function dockerError(status: number, message: string) {
+    return new DockerAPIHttpError(status, JSON.stringify({ message }));
+  }
+
+  it("pulls with the registry credentials", async () => {
+    images.create.mockResolvedValue(undefined);
+
+    await DockerService.pullImage(image);
+
+    expect(images.create).toHaveBeenCalledWith({
+      fromImage: "registry.example.com:5000/bot",
+      tag: "2.0",
+      auth: { serveraddress: "registry.example.com:5000", username: "ci", password: "secret" },
+    });
+  });
+
+  it("reports a missing tag as not found", async () => {
+    images.create.mockRejectedValue(
+      dockerError(404, "registry.example.com:5000/bot:2.0: not found"),
+    );
+
+    await expect(DockerService.pullImage(image)).rejects.toMatchObject({
+      status: 404,
+      message: "Image registry.example.com:5000/bot:2.0 not found",
+    });
+  });
+
+  it.each([
+    "unexpected status from HEAD request to http://registry.example.com:5000/v2/bot/manifests/2.0: 401 Unauthorized",
+    "pull access denied, repository does not exist or may require authorization: authorization failed: no basic auth credentials",
+    'Get "https://registry.example.com:5000/v2/": unauthorized: authentication required',
+  ])("reports a refused authentication as a failed dependency: %s", async (reason) => {
+    images.create.mockRejectedValue(dockerError(500, reason));
+
+    await expect(DockerService.pullImage(image)).rejects.toMatchObject({
+      status: 424,
+      message: `Registry registry.example.com:5000 refused the saved credentials: ${reason}`,
+    });
+  });
+
+  it("reports other failures with the reason given by Docker", async () => {
+    images.create.mockRejectedValue(dockerError(500, "dial tcp: i/o timeout"));
+
+    await expect(DockerService.pullImage(image)).rejects.toMatchObject({
+      status: 424,
+      message: "Docker Engine API returned a 500 dial tcp: i/o timeout",
+    });
+  });
+});
+
+describe("container lookup", () => {
+  it("finds a container by name", async () => {
+    containers.get.mockResolvedValue({ Id: "abc" });
+
+    await expect(DockerService.findContainerId("bot-0")).resolves.toBe("abc");
+  });
+
+  it("tells when no container has the name", async () => {
+    containers.get.mockRejectedValue(new DockerAPIHttpError(404, "No such container"));
+
+    await expect(DockerService.findContainerId("bot-0-previous")).resolves.toBeUndefined();
+  });
+});
+
+describe("container readiness", () => {
+  const readiness = { delayMs: 10_000, timeoutMs: 300_000 };
+
+  function state(Status: string, health?: { Status: string; Output?: string; ExitCode?: number }) {
+    return {
+      State: {
+        Status,
+        ExitCode: 3,
+        Health: health && {
+          Status: health.Status,
+          Log: [{ Output: health.Output ?? "", ExitCode: health.ExitCode ?? 1 }],
+        },
+      },
+    };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.mocked(sleep).mockImplementation((delay?: number) => {
+      vi.setSystemTime(Date.now() + (delay ?? 0));
+      return Promise.resolve();
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("waits until the health check of the container passes", async () => {
+    containers.get
+      .mockResolvedValueOnce(state("running", { Status: "starting" }))
+      .mockResolvedValueOnce(state("running", { Status: "healthy" }));
+
+    await expect(DockerService.waitUntilReady("next", readiness)).resolves.toBeUndefined();
+    expect(containers.get).toHaveBeenCalledTimes(2);
+  });
+
+  it("is ready once a container without health check has run for the delay", async () => {
+    containers.get.mockResolvedValue(state("running"));
+
+    await expect(DockerService.waitUntilReady("next", readiness)).resolves.toBeUndefined();
+    expect(containers.get).toHaveBeenCalledTimes(11);
+  });
+
+  it("fails a container without health check that exits within the delay", async () => {
+    containers.get
+      .mockResolvedValueOnce(state("running"))
+      .mockResolvedValueOnce(state("running"))
+      .mockResolvedValue(state("exited"));
+
+    await expect(DockerService.waitUntilReady("next", readiness)).rejects.toMatchObject({
+      status: 424,
+      message: "the container exited with code 3",
+    });
+  });
+
+  it.each([
+    ["exits", state("exited"), "the container exited with code 3"],
+    [
+      "turns unhealthy",
+      state("running", { Status: "unhealthy", Output: "shards not ready\n" }),
+      "the container is unhealthy: shards not ready",
+    ],
+    [
+      "turns unhealthy without output",
+      state("running", { Status: "unhealthy", ExitCode: 1 }),
+      "the container is unhealthy: its health check exited with code 1",
+    ],
+  ])("fails when the container %s", async (_case, inspected, message) => {
+    containers.get.mockResolvedValue(inspected);
+
+    await expect(DockerService.waitUntilReady("next", readiness)).rejects.toMatchObject({
+      status: 424,
+      message,
+    });
+  });
+
+  it("gives up after the timeout", async () => {
+    containers.get.mockResolvedValue(state("running", { Status: "starting" }));
+
+    await expect(DockerService.waitUntilReady("next", readiness)).rejects.toMatchObject({
+      status: 424,
+      message: "the container was not ready after 300 seconds",
+    });
+    expect(containers.get).toHaveBeenCalledTimes(300);
   });
 });

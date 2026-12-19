@@ -2,7 +2,7 @@
   import { EnvironmentSchema, type EnvironmentVariables } from "@hallmaster/backend/schemas";
   import { EyeIcon, EyeOffIcon, FileUpIcon, PlusIcon, TrashIcon } from "@lucide/svelte";
   import type { Attachment } from "svelte/attachments";
-  import { slide } from "svelte/transition";
+  import { fade, slide } from "svelte/transition";
 
   import { getEnvironment, updateEnvironment } from "#lib/remotes/bot.remote.ts";
   import parseDotenv from "#lib/utils/parseDotenv.ts";
@@ -102,51 +102,11 @@
     });
   })}
   class="flex flex-col gap-3"
-  aria-labelledby="environment-title"
+  aria-label="Environment"
   oninput={() => form.validate({ preflightOnly: true })}
 >
-  <header class="flex items-start justify-between gap-4">
-    <div class="flex flex-col gap-0.5">
-      <h6 id="environment-title" class="h6 font-normal">Environment</h6>
-      <p class="text-xs text-surface-700-300">
-        Paste a whole .env into a name field to add its variables.
-      </p>
-    </div>
-
-    <div class="flex shrink-0 gap-1">
-      <button
-        type="button"
-        class="btn-icon preset-tonal btn-icon-sm"
-        aria-label={shown ? "Hide values" : "Show values"}
-        aria-pressed={shown}
-        onclick={() => (shown = !shown)}
-      >
-        {#if shown}
-          <EyeOffIcon />
-        {:else}
-          <EyeIcon />
-        {/if}
-      </button>
-
-      <button type="button" class="btn preset-tonal btn-sm" onclick={() => file.click()}>
-        <FileUpIcon /> Import .env
-      </button>
-      <input
-        bind:this={file}
-        type="file"
-        class="hidden"
-        aria-label="Import a .env file"
-        onchange={(event) => importFile(event.currentTarget)}
-      />
-    </div>
-  </header>
-
   {#if ids.length === 0}
-    <p
-      class="card border border-dashed border-surface-300-700 p-4 text-center text-sm text-surface-700-300"
-    >
-      No variables yet
-    </p>
+    <p class="text-sm text-surface-700-300">No variables yet</p>
   {:else}
     <ul class="flex flex-col gap-2" aria-label="Environment variables">
       {#each ids as id, index (id)}
@@ -193,23 +153,56 @@
     </ul>
   {/if}
 
-  <footer class="flex items-center justify-between gap-2">
+  <footer class="flex flex-wrap items-center gap-2">
     <button type="button" class="btn preset-tonal btn-sm" onclick={add}>
       <PlusIcon /> Add variable
     </button>
 
-    <div class="flex gap-2">
+    <button
+      type="button"
+      class="btn preset-tonal btn-sm"
+      title="You can also paste a .env into a name field"
+      onclick={() => file.click()}
+    >
+      <FileUpIcon /> Import .env
+    </button>
+    <input
+      bind:this={file}
+      type="file"
+      class="hidden"
+      aria-label="Import a .env file"
+      onchange={(event) => importFile(event.currentTarget)}
+    />
+
+    {#if ids.length > 0}
       <button
         type="button"
-        class="btn btn-sm not-disabled:hover:underline"
-        disabled={!changed}
-        onclick={async () => load((await environment).variables)}
+        class="btn-icon btn-icon-sm hover:preset-tonal"
+        aria-label={shown ? "Hide values" : "Show values"}
+        aria-pressed={shown}
+        onclick={() => (shown = !shown)}
       >
-        Reset
+        {#if shown}
+          <EyeOffIcon />
+        {:else}
+          <EyeIcon />
+        {/if}
       </button>
-      <button class="btn preset-filled-primary-500 btn-sm" disabled={!changed || !!form.pending}>
-        Save
-      </button>
-    </div>
+    {/if}
+
+    {#if changed}
+      <div class="ml-auto flex gap-2" transition:fade={{ duration: 150 }}>
+        <button
+          type="button"
+          class="btn btn-sm hover:underline"
+          onclick={async () => load((await environment).variables)}
+        >
+          Reset
+        </button>
+        <button class="btn preset-filled-primary-500 btn-sm" disabled={!!form.pending}>
+          Save
+        </button>
+      </div>
+    {/if}
   </footer>
 </form>

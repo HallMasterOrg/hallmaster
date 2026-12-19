@@ -23,3 +23,10 @@ export const transferOwnership = command(UserIdSchema, async (id) => {
   getUsers().set(await unwrap(api().users[":id"].ownership.$post({ param: { id } })));
   await getUser().refresh();
 });
+
+export const addDiscordTeam = command(async () => {
+  const added = await unwrap(api().users["discord-team"].$post());
+  await getUsers().refresh();
+
+  return added;
+});

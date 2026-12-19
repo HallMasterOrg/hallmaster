@@ -33,3 +33,22 @@ export const STRANGER = {
   discriminator: "0",
   avatar: null,
 };
+
+export const TEAMMATE = {
+  id: "333333333333333333",
+  username: "teammate",
+  global_name: "Teammate",
+  discriminator: "0",
+  avatar: null,
+};
+
+export const READ_ONLY_TEAMMATE = {
+  id: "444444444444444444",
+  username: "reader",
+  global_name: "Reader",
+  discriminator: "0",
+  avatar: null,
+};
+
+export const WEBHOOK = { id: "555555555555555555", token: "e2e-webhook-token" };
+export const WEBHOOK_URL = `https://discord.com/api/webhooks/${WEBHOOK.id}/${WEBHOOK.token}`;

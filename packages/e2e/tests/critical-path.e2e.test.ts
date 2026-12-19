@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 
 import type { Browser, Page } from "playwright";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
 
 import {
   BOT_ID,
@@ -9,8 +9,11 @@ import {
   BOT_TOKEN,
   CONTAINER_IMAGE,
   OWNER,
+  READ_ONLY_TEAMMATE,
   RECOMMENDED_SHARDS,
   STRANGER,
+  WEBHOOK_URL,
+  TEAMMATE,
 } from "../setup/fixtures";
 import {
   adminRow,
@@ -57,6 +60,16 @@ async function expectNoRequestLoop(page: Page) {
 
 const names = (inputs: HTMLInputElement[]) => inputs.map((input) => input.value);
 const focusedElement = (element: Element) => element === document.activeElement;
+
+type WebhookMessage = { content?: string; embeds: { title: string }[] };
+
+async function webhookMessages() {
+  const response = await fetch(`${inject("discordURL")}/test/webhook-messages`);
+
+  return (await response.json()) as WebhookMessage[];
+}
+
+const titles = async () => (await webhookMessages()).map(({ embeds }) => embeds[0].title);
 
 function containerEnvironment(clusterId: number) {
   const output = execFileSync("docker", [
@@ -232,12 +245,12 @@ describe("cluster layout", () => {
   it("shows the number of shards recommended by Discord", async () => {
     await page.goto("/layout");
 
-    const recommended = page.locator(".badge", { hasText: "Recommended amount" });
+    const recommended = page.getByText("Discord recommends");
     await expect
       .poll(async () => (await recommended.textContent())?.replace(/\s+/g, " ").trim(), {
         timeout: 10_000,
       })
-      .toBe(`Recommended amount: ${RECOMMENDED_SHARDS}`);
+      .toBe(`Discord recommends ${RECOMMENDED_SHARDS} shards for this bot`);
   });
 
   it("applies a layout of two clusters and starts them", async () => {
@@ -272,6 +285,27 @@ describe("cluster actions", () => {
 });
 
 describe("alerts", () => {
+  it("posts the alerts to a Discord webhook with the chosen mentions", async () => {
+    await page.goto("/alerts");
+    await page.getByRole("link", { name: "Discord notifications" }).click();
+
+    await page.getByLabel("Webhook URL").fill(WEBHOOK_URL);
+    await page.getByRole("button", { name: "@everyone" }).click();
+    await page.getByRole("button", { name: "Save" }).click();
+    await visible(page.getByText("Discord notifications saved"));
+
+    await page.getByRole("button", { name: "Send a test" }).click();
+    await visible(page.getByText("Test message posted"));
+    expect(await webhookMessages()).toEqual([
+      expect.objectContaining({
+        content: "@everyone",
+        embeds: [expect.objectContaining({ title: "HallMaster alerts will be posted here" })],
+      }),
+    ]);
+
+    await page.goto("/clusters");
+  });
+
   it("flags a cluster stopped outside HallMaster until it starts again", async () => {
     await page.waitForTimeout(1_500);
     execFileSync("docker", ["stop", `${BOT_ID}-1`]);
@@ -290,6 +324,11 @@ describe("alerts", () => {
 
     await page.goto("/alerts");
     await visible(page.getByRole("region", { name: "History" }).getByText("Cluster 01"));
+
+    await expect
+      .poll(titles, { timeout: 10_000 })
+      .toEqual(["HallMaster alerts will be posted here", "Cluster 01 is down"]);
+    expect((await webhookMessages())[1].content).toBe("@everyone");
   });
 });
 
@@ -338,7 +377,7 @@ describe("redeploy", () => {
     await page.goto("/settings");
     await page.getByRole("button", { name: "Redeploy clusters" }).click();
     await page.getByRole("button", { name: "Confirm action" }).click();
-    await visible(page.getByText("Clusters redeployed"));
+    await visible(page.getByText("Redeploying the clusters"));
     await page.getByText("Changes not deployed").waitFor({ state: "hidden" });
 
     expect(containerEnvironment(0)).toContain("LOG_LEVEL=info");
@@ -361,6 +400,26 @@ describe("empty environment", () => {
 
     await page.reload();
     await visible(page.getByText("No variables yet"));
+  });
+});
+
+describe("deploy webhook", () => {
+  it("shows a new token once, then replaces it", async () => {
+    await page.goto("/settings");
+    const token = page.getByLabel("Deploy webhook token");
+
+    await page.getByRole("button", { name: "Generate a token" }).click();
+    await expect.poll(() => token.inputValue(), { timeout: 5_000 }).toMatch(/^[\w-]{43}$/);
+    const generated = await token.inputValue();
+    await visible(page.getByText("it won't be shown again"));
+
+    await page.getByRole("button", { name: "Regenerate webhook token" }).click();
+    await page.getByRole("button", { name: "Confirm action" }).click();
+    await expect.poll(() => token.inputValue(), { timeout: 5_000 }).not.toBe(generated);
+
+    await page.reload();
+    await visible(page.getByRole("button", { name: "Regenerate webhook token" }));
+    expect(await token.count()).toBe(0);
   });
 });
 
@@ -438,6 +497,15 @@ describe("admins", () => {
     await page.getByRole("button", { name: "Add admin" }).click();
 
     await visible(page.getByText("This Discord account can already log in"));
+  });
+
+  it("adds the admins and developers of the bot's Discord team", async () => {
+    await page.getByRole("button", { name: "Sync", exact: true }).click();
+
+    await visible(page.getByText("1 member of the Discord team added"));
+    await visible(adminRow(page, TEAMMATE).getByText("Admin", { exact: true }));
+    await visible(adminRow(page, STRANGER));
+    expect(await adminRow(page, READ_ONLY_TEAMMATE).count()).toBe(0);
   });
 
   it("lets the new admin log in without managing the admins", async () => {
