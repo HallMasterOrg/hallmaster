@@ -36,3 +36,18 @@ export type EnvironmentVariables = z.infer<typeof EnvironmentVariablesSchema>;
 
 export const EnvironmentSchema = z.object({ variables: EnvironmentVariablesSchema });
 export type Environment = z.infer<typeof EnvironmentSchema>;
+
+export const EnvironmentViewSchema = z.object({
+  variables: z
+    .array(
+      z.object({
+        key: z.string().meta({ description: "Name of the variable" }),
+        value: z
+          .string()
+          .nullable()
+          .meta({ description: "Value of the variable, null for viewers" }),
+      }),
+    )
+    .meta({ description: "Environment variables of the bot" }),
+});
+export type EnvironmentView = z.infer<typeof EnvironmentViewSchema>;

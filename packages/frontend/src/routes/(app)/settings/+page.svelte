@@ -12,6 +12,7 @@
   import toaster from "#lib/utils/toaster.ts";
   import toastError from "#lib/utils/toastError.ts";
 
+  import EnvironmentNames from "./components/EnvironmentNames.svelte";
   import EnvironmentVariables from "./components/EnvironmentVariables.svelte";
   import RedeployClusters from "./components/RedeployClusters.svelte";
   import WebhookToken from "./components/WebhookToken.svelte";
@@ -164,7 +165,11 @@
 
 <Section title="Environment" icon={VariableIcon} hint="Passed to every cluster">
   <svelte:boundary>
-    <EnvironmentVariables {editable} />
+    {#if editable}
+      <EnvironmentVariables />
+    {:else}
+      <EnvironmentNames />
+    {/if}
 
     {#snippet pending()}
       <div class="h-20 placeholder animate-pulse"></div>

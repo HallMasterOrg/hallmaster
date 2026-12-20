@@ -1,5 +1,9 @@
 <script lang="ts">
-  import { EnvironmentSchema, type EnvironmentVariables } from "@hallmaster/backend/schemas";
+  import {
+    EnvironmentSchema,
+    type EnvironmentVariables,
+    type EnvironmentView,
+  } from "@hallmaster/backend/schemas";
   import { EyeIcon, EyeOffIcon, FileUpIcon, PlusIcon, TrashIcon } from "@lucide/svelte";
   import type { Attachment } from "svelte/attachments";
   import { fade, slide } from "svelte/transition";
@@ -9,21 +13,20 @@
   import toaster from "#lib/utils/toaster.ts";
   import toastError from "#lib/utils/toastError.ts";
 
-  type Props = { editable: boolean };
-
-  let { editable }: Props = $props();
-
   const environment = getEnvironment();
   const form = updateEnvironment.preflight(EnvironmentSchema.partial());
   const fields = form.fields.variables;
 
-  const initial = (await environment).variables;
+  const reveal = ({ variables }: EnvironmentView): EnvironmentVariables =>
+    variables.map(({ key, value }) => ({ key, value: value ?? "" }));
+
+  const initial = reveal(await environment);
   fields.set(initial);
 
   let ids = $state<string[]>(initial.map(() => crypto.randomUUID()));
   let shown = $state(false);
   let focused: string | undefined;
-  let file = $state<HTMLInputElement>();
+  let file: HTMLInputElement;
 
   const current = () => (fields.value() ?? []) as EnvironmentVariables;
   const serialize = (variables: EnvironmentVariables) =>
@@ -31,7 +34,7 @@
       variables.map(({ key, value }) => [key, value]).sort(([a], [b]) => a.localeCompare(b)),
     );
 
-  let saved = $derived(serialize((await environment).variables));
+  let saved = $derived(serialize(reveal(await environment)));
   let changed = $derived(serialize(current()) !== saved);
 
   function load(variables: EnvironmentVariables) {
@@ -119,14 +122,7 @@
         {@const [issue] = variable.allIssues() ?? []}
 
         <li class="flex flex-col gap-1" in:slide={{ duration: 150 }}>
-          <div
-            class={[
-              "grid items-center gap-2",
-              editable
-                ? "grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto]"
-                : "grid-cols-[minmax(0,2fr)_minmax(0,3fr)]",
-            ]}
-          >
+          <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] items-center gap-2">
             <input
               {...variable.key.as("text")}
               class={["input font-mono text-sm", issue && "border-error-500"]}
@@ -134,9 +130,8 @@
               aria-label="Name"
               autocomplete="off"
               spellcheck="false"
-              readonly={!editable}
               data-row={id}
-              onpaste={editable ? paste : undefined}
+              onpaste={paste}
               {@attach focus}
             />
             <input
@@ -146,18 +141,15 @@
               aria-label={`Value of ${key}`}
               autocomplete="off"
               spellcheck="false"
-              readonly={!editable}
             />
-            {#if editable}
-              <button
-                type="button"
-                class="btn-icon btn-icon-sm hover:preset-tonal-error"
-                aria-label={`Remove ${key}`}
-                onclick={() => remove(index)}
-              >
-                <TrashIcon />
-              </button>
-            {/if}
+            <button
+              type="button"
+              class="btn-icon btn-icon-sm hover:preset-tonal-error"
+              aria-label={`Remove ${key}`}
+              onclick={() => remove(index)}
+            >
+              <TrashIcon />
+            </button>
           </div>
 
           {#if issue}
@@ -169,27 +161,25 @@
   {/if}
 
   <footer class="flex flex-wrap items-center gap-2">
-    {#if editable}
-      <button type="button" class="btn preset-tonal btn-sm" onclick={add}>
-        <PlusIcon /> Add variable
-      </button>
+    <button type="button" class="btn preset-tonal btn-sm" onclick={add}>
+      <PlusIcon /> Add variable
+    </button>
 
-      <button
-        type="button"
-        class="btn preset-tonal btn-sm"
-        title="You can also paste a .env into a name field"
-        onclick={() => file?.click()}
-      >
-        <FileUpIcon /> Import .env
-      </button>
-      <input
-        bind:this={file}
-        type="file"
-        class="hidden"
-        aria-label="Import a .env file"
-        onchange={(event) => importFile(event.currentTarget)}
-      />
-    {/if}
+    <button
+      type="button"
+      class="btn preset-tonal btn-sm"
+      title="You can also paste a .env into a name field"
+      onclick={() => file.click()}
+    >
+      <FileUpIcon /> Import .env
+    </button>
+    <input
+      bind:this={file}
+      type="file"
+      class="hidden"
+      aria-label="Import a .env file"
+      onchange={(event) => importFile(event.currentTarget)}
+    />
 
     {#if ids.length > 0}
       <button
@@ -212,7 +202,7 @@
         <button
           type="button"
           class="btn btn-sm hover:underline"
-          onclick={async () => load((await environment).variables)}
+          onclick={async () => load(reveal(await environment))}
         >
           Reset
         </button>

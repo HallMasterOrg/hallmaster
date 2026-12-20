@@ -541,20 +541,43 @@ describe("viewers", () => {
     await visible(viewer.getByText("Only the owner can manage members"));
   });
 
-  it("refuses a change the viewer sends straight to the backend", async () => {
+  async function viewerFetch(path: string, method = "GET") {
     const cookies = await viewer.context().cookies();
     const token = cookies.find(({ name }) => name === "token")?.value;
 
-    const response = await fetch(`${inject("apiURL")}/api/clusters/1/stop`, {
-      method: "POST",
+    return fetch(`${inject("apiURL")}/api${path}`, {
+      method,
       headers: { Authorization: `Bearer ${token}` },
     });
+  }
+
+  it("shows the viewer the names of the variables but never their values", async () => {
+    await page.goto("/settings");
+    await page.getByRole("button", { name: "Add variable" }).click();
+    await page.getByLabel("Name").last().fill("API_KEY");
+    await page.getByLabel("Value of API_KEY").fill("kept-from-viewers");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await visible(page.getByText("Environment saved"));
+
+    await viewer.goto("/settings");
+    await visible(viewer.getByRole("list", { name: "Environment variables" }).getByText("API_KEY"));
+    await visible(viewer.getByText("Only admins can see the values"));
+    expect(await viewer.getByLabel("Value of API_KEY").count()).toBe(0);
+    expect(await viewer.getByRole("button", { name: "Show values" }).count()).toBe(0);
+
+    const response = await viewerFetch("/bot/environment");
+    expect(await response.json()).toEqual({ variables: [{ key: "API_KEY", value: null }] });
+  });
+
+  it("refuses a change the viewer sends straight to the backend", async () => {
+    const response = await viewerFetch("/clusters/1/stop", "POST");
 
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ message: "Viewers can't make changes" });
   });
 
   it("shows the actions once the owner makes the viewer an admin", async () => {
+    await page.goto("/team");
     await chooseRole(page, `Role of ${VIEWER.global_name}`, "Admin");
     await visible(page.getByText(`${VIEWER.global_name} is now an admin`));
 

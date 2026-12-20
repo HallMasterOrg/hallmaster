@@ -4,7 +4,8 @@ import { jwt, type JwtVariables } from "hono/jwt";
 
 import { ForbiddenException, UnauthorizedException } from "#exceptions/http-exceptions";
 import env from "#lib/env";
-import type { User, UserRole } from "#prisma/client";
+import { canManage } from "#lib/roles";
+import type { User } from "#prisma/client";
 import UserRepository from "#repositories/user.repository";
 import { ApiErrorSchema } from "#schemas/error.schema";
 
@@ -68,8 +69,6 @@ export const ownerOnly = [
   }),
 ] as const;
 
-const MANAGER_ROLES: ReadonlySet<UserRole> = new Set(["OWNER", "ADMIN"]);
-
 export const adminOnly = [
   describeRoute({
     responses: {
@@ -85,7 +84,7 @@ export const adminOnly = [
     },
   }),
   createMiddleware<AuthEnv>(async (c, next) => {
-    if (!MANAGER_ROLES.has(c.get("user").role)) {
+    if (!canManage(c.get("user").role)) {
       throw new ForbiddenException({ message: "Viewers can't make changes" });
     }
 

@@ -1,6 +1,17 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
-import { containerEnvironment, createBot, register, request, resetState, settled } from "./helpers";
+import {
+  ADMIN,
+  VIEWER,
+  addAdmin,
+  containerEnvironment,
+  createBot,
+  logIn,
+  register,
+  request,
+  resetState,
+  settled,
+} from "./helpers";
 
 let token: string;
 
@@ -81,6 +92,41 @@ describe("environment variables", () => {
     expect(status).toBe(400);
     expect(body).toMatchObject({ issues: [{ path }] });
     expect((await call("/bot/environment")).body).toEqual({ variables: [] });
+  });
+});
+
+describe("viewers", () => {
+  const variables = [
+    { key: "DATABASE_URL", value: "postgres://bot:secret@db/bot" },
+    { key: "LOG_LEVEL", value: "info" },
+  ];
+
+  beforeEach(async () => {
+    await createBot();
+    await putEnvironment(variables);
+  });
+
+  async function environmentOf(user: typeof ADMIN, role: string) {
+    await addAdmin(token, user, role);
+    const response = await request("/bot/environment", { token: await logIn(user) });
+
+    return { status: response.status, body: (await response.json()) as unknown };
+  }
+
+  it("only get the names of the variables", async () => {
+    expect(await environmentOf(VIEWER, "VIEWER")).toEqual({
+      status: 200,
+      body: {
+        variables: [
+          { key: "DATABASE_URL", value: null },
+          { key: "LOG_LEVEL", value: null },
+        ],
+      },
+    });
+  });
+
+  it("leave the values to the admins", async () => {
+    expect(await environmentOf(ADMIN, "ADMIN")).toEqual({ status: 200, body: { variables } });
   });
 });
 

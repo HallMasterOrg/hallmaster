@@ -12,7 +12,7 @@ import {
   WebhookStatusSchema,
   WebhookTokenSchema,
 } from "#schemas/bot.schema";
-import { EnvironmentSchema } from "#schemas/environment.schema";
+import { EnvironmentSchema, EnvironmentViewSchema } from "#schemas/environment.schema";
 import { ApiErrorSchema } from "#schemas/error.schema";
 import BotService from "#services/bot.service";
 
@@ -385,12 +385,13 @@ const botController = new Hono()
     "/environment",
     describeRoute({
       tags,
-      description: "Get the environment variables of the bot",
+      description:
+        "Get the environment variables of the bot. Viewers only get the names, with null values",
       responses: {
         200: {
           description: "OK",
           content: {
-            "application/json": { schema: resolver(EnvironmentSchema) },
+            "application/json": { schema: resolver(EnvironmentViewSchema) },
           },
         },
         404: {
@@ -405,7 +406,7 @@ const botController = new Hono()
       },
     }),
     async (c) => {
-      const environment = await BotService.getEnvironment();
+      const environment = await BotService.getEnvironment(c.get("user").role);
 
       return c.json(environment, 200);
     },
