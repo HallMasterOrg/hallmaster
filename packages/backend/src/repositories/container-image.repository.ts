@@ -50,6 +50,21 @@ export default class ContainerImageRepository {
     return prisma.containerImage.findFirst({ select: { id: true } });
   }
 
+  public static async findFirstAutoRollback() {
+    return prisma.containerImage.findFirst({ select: { autoRollback: true } });
+  }
+
+  public static async updateAutoRollback(autoRollback: ContainerImage["autoRollback"]) {
+    const containerImage = await this.findFirstId();
+    if (containerImage === null) return null;
+
+    return prisma.containerImage.update({
+      data: { autoRollback },
+      where: { id: containerImage.id },
+      select: { autoRollback: true },
+    });
+  }
+
   public static async updateTag(tag: ContainerImage["tag"]) {
     const containerImage = await this.findFirstId();
     if (containerImage === null) return null;

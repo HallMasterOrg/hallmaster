@@ -3,9 +3,14 @@ import { serve } from "@hono/node-server";
 import env from "#lib/env";
 import AlertService from "#services/alert.service";
 import ClusterService from "#services/cluster.service";
+import DeploymentService from "#services/deployment.service";
 import MetricsService from "#services/metrics.service";
 
 import app from "./app";
+
+await DeploymentService.interrupt().catch((error: unknown) => {
+  console.error("Could not mark the interrupted deployments", error);
+});
 
 serve(
   {

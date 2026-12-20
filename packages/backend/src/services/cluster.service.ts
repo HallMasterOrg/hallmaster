@@ -648,7 +648,7 @@ export default class ClusterService {
   }
 
   public static async redeploy(tag?: ContainerImage["tag"]) {
-    const { finished } = await ClusterOperationService.startOnLayout(
+    const { prepared, finished } = await ClusterOperationService.startOnLayout(
       async () => {
         const deployment = await this.loadDeployment(tag);
         const clusters = await ClusterRepository.findManyWithContainerId();
@@ -668,7 +668,18 @@ export default class ClusterService {
       },
     );
 
-    return { clusters: await this.getAll(), finished };
+    const { bot, containerImage } = prepared.deployment;
+
+    return {
+      clusters: await this.getAll(),
+      deployed: {
+        botId: bot.id,
+        serverName: containerImage.serverName,
+        image: containerImage.image,
+        tag: containerImage.tag,
+      },
+      finished,
+    };
   }
 
   public static async recover() {

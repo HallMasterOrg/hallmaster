@@ -664,8 +664,14 @@ describe("cluster redeploy", () => {
   });
 
   it("saves the deployed tag once every cluster runs it", async () => {
-    const { finished } = await ClusterService.redeploy("2.0");
+    const { deployed, finished } = await ClusterService.redeploy("2.0");
 
+    expect(deployed).toEqual({
+      botId: "bot",
+      serverName: "docker.io",
+      image: "library/alpine",
+      tag: "2.0",
+    });
     await expect(finished).resolves.toEqual({ failure: null });
     expect(DockerService.create).toHaveBeenCalledWith(
       expect.objectContaining({ Image: "docker.io/library/alpine:2.0" }),
