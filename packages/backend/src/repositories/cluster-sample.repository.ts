@@ -29,4 +29,20 @@ export default class ClusterSampleRepository {
       ORDER BY 1, 2
     `;
   }
+
+  public static async findManyPeaks(botId: ClusterSample["botId"], since: Date) {
+    const peaks = await prisma.clusterSample.groupBy({
+      by: ["clusterId"],
+      where: { botId, at: { gte: since } },
+      _min: { at: true },
+      _max: { memoryUsage: true, cpuPercentage: true },
+    });
+
+    return peaks.map(({ clusterId, _min, _max }) => ({
+      clusterId,
+      since: _min.at ?? since,
+      memoryUsage: Number(_max.memoryUsage ?? 0),
+      cpuPercentage: _max.cpuPercentage ?? 0,
+    }));
+  }
 }

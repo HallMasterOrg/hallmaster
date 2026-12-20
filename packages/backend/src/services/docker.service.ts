@@ -7,6 +7,7 @@ import {
   DockerContainersAPI,
   DockerImagesAPI,
   type DockerContainer,
+  type DockerContainerCreationBody,
 } from "@hallmaster/docker.js";
 
 import { FailedDependancyException, NotFoundException } from "#exceptions/http-exceptions";
@@ -15,6 +16,7 @@ import {
   DockerContainerStatsSchema,
   DockerEventActionSchema,
   DockerEventLineSchema,
+  DockerImageInspectSchema,
   type DockerContainerStats,
   type DockerCpuStats,
 } from "#schemas/docker.schema";
@@ -34,6 +36,21 @@ type RegistryImage = {
 
 type ContainerState = Pick<DockerContainer["State"], "Status" | "ExitCode"> & {
   Health?: DockerContainer["State"]["Health"];
+};
+
+export type ContainerResources = Pick<
+  DockerContainerCreationBody["HostConfig"],
+  "Memory" | "MemorySwap" | "NanoCpus"
+>;
+
+export type ContainerHealthcheck = Pick<
+  DockerContainer["Config"]["Healthcheck"],
+  "Test" | "Interval" | "Timeout" | "Retries" | "StartPeriod" | "StartInterval"
+>;
+
+type ContainerCreation = Partial<Omit<DockerContainerCreationBody, "HostConfig">> & {
+  HostConfig?: Partial<DockerContainerCreationBody["HostConfig"]>;
+  Healthcheck?: ContainerHealthcheck;
 };
 
 export type Readiness = {
@@ -194,6 +211,32 @@ export default class DockerService {
     });
   }
 
+  public static async imageHealthcheck(image: RegistryImage) {
+    const inspect = await this.call(
+      socket.apiCall<unknown>("GET", `/images/${this.familiarReference(image)}/json`),
+      [404],
+    );
+    if (inspect === undefined) return null;
+
+    const result = DockerImageInspectSchema.safeParse(inspect);
+    if (!result.success) {
+      throw new FailedDependancyException({
+        message: "Docker Engine API returned an unexpected image",
+        cause: result.error,
+      });
+    }
+
+    const [kind, ...args] = result.data.Config.Healthcheck?.Test ?? [];
+
+    return kind === "CMD" || kind === "CMD-SHELL" ? args.join(" ") : null;
+  }
+
+  public static async hostResources() {
+    const { MemTotal, NCPU } = await this.call(socket.info());
+
+    return { memory: MemTotal, cpus: NCPU };
+  }
+
   public static async containerStates(containerIds: string[]) {
     if (containerIds.length === 0) {
       return new Map<string, string>();
@@ -250,13 +293,13 @@ export default class DockerService {
     return this.parseEvents(response, signal);
   }
 
-  public static async create(...options: MethodParameters<typeof DockerContainersAPI, "create">) {
-    const [, name] = options;
+  public static async create(creation: ContainerCreation, name?: string) {
+    const body = creation as Partial<DockerContainerCreationBody>;
     if (name === undefined) {
-      return this.call(this.containers.create(...options));
+      return this.call(this.containers.create(body));
     }
 
-    const created = await this.call(this.containers.create(...options), [409]);
+    const created = await this.call(this.containers.create(body, name), [409]);
     if (created !== undefined) {
       return created;
     }
@@ -265,7 +308,36 @@ export default class DockerService {
     await this.stopContainer(name);
     await this.removeContainer(name);
 
-    return this.call(this.containers.create(...options));
+    return this.call(this.containers.create(body, name));
+  }
+
+  public static async containerResources(containerIds: string[]) {
+    const containers = await Promise.all(
+      containerIds.map((containerId) => this.call(this.containers.get(containerId), [404])),
+    );
+
+    return new Map(
+      containers.flatMap((container) =>
+        container === undefined
+          ? []
+          : [
+              [
+                container.Id,
+                { Memory: container.HostConfig.Memory, NanoCpus: container.HostConfig.NanoCpus },
+              ] as const,
+            ],
+      ),
+    );
+  }
+
+  public static async updateContainerResources(containerId: string, resources: ContainerResources) {
+    await this.call(
+      socket.apiCall<unknown>("POST", `/containers/${containerId}/update`, {
+        body: JSON.stringify(resources),
+        headers: { "Content-Type": "application/json" },
+      }),
+      [404],
+    );
   }
 
   public static async startContainer(

@@ -49,6 +49,10 @@ const saved = {
   tag: "1.0",
   username: "ci",
   password: "secret",
+  memoryLimitMb: null,
+  cpuLimit: null,
+  healthcheckCommand: null,
+  healthcheckStartPeriodSeconds: 60,
 };
 
 const user = { id: "111111111111111111", username: "a1ex", displayName: "A1ex" };

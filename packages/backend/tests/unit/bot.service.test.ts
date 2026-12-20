@@ -99,6 +99,10 @@ describe("container image update", () => {
       tag: "1.0",
       username: "deployer",
       password: "secret",
+      memoryLimitMb: null,
+      cpuLimit: null,
+      healthcheckCommand: null,
+      healthcheckStartPeriodSeconds: 60,
     });
   });
 
@@ -311,6 +315,10 @@ describe("bot removed while it is being changed", () => {
       tag: "alpine",
       username: null,
       password: null,
+      memoryLimitMb: null,
+      cpuLimit: null,
+      healthcheckCommand: null,
+      healthcheckStartPeriodSeconds: 60,
     });
     vi.mocked(ContainerImageRepository.update).mockResolvedValue(null);
 

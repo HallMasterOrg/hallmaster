@@ -13,6 +13,26 @@ export default class ContainerImageRepository {
     password: true,
   } as const;
 
+  private static readonly DEPLOYMENT_SELECT = {
+    ...this.DEFAULT_SELECT,
+    memoryLimitMb: true,
+    cpuLimit: true,
+    healthcheckCommand: true,
+    healthcheckStartPeriodSeconds: true,
+  } as const;
+
+  private static readonly HEALTHCHECK_SELECT = {
+    serverName: true,
+    image: true,
+    tag: true,
+    username: true,
+    password: true,
+    healthcheckCommand: true,
+    healthcheckStartPeriodSeconds: true,
+    readyDelaySeconds: true,
+    readyTimeoutSeconds: true,
+  } as const;
+
   public static async count() {
     return prisma.containerImage.count();
   }
@@ -42,7 +62,7 @@ export default class ContainerImageRepository {
 
   public static async findFirst() {
     return prisma.containerImage.findFirst({
-      select: this.DEFAULT_SELECT,
+      select: this.DEPLOYMENT_SELECT,
     });
   }
 
@@ -88,6 +108,52 @@ export default class ContainerImageRepository {
         id: containerImage.id,
       },
       select: this.DEFAULT_SELECT,
+    });
+  }
+
+  public static async findFirstResources() {
+    return prisma.containerImage.findFirst({
+      select: { botId: true, memoryLimitMb: true, cpuLimit: true },
+    });
+  }
+
+  public static async updateResources(data: Pick<ContainerImage, "memoryLimitMb" | "cpuLimit">) {
+    const containerImage = await this.findFirstId();
+    if (containerImage === null) return null;
+
+    return prisma.containerImage.update({
+      data,
+      where: { id: containerImage.id },
+      select: { memoryLimitMb: true, cpuLimit: true },
+    });
+  }
+
+  public static async findFirstHealthcheck() {
+    return prisma.containerImage.findFirst({ select: this.HEALTHCHECK_SELECT });
+  }
+
+  public static async findFirstReadiness() {
+    return prisma.containerImage.findFirst({
+      select: { readyDelaySeconds: true, readyTimeoutSeconds: true },
+    });
+  }
+
+  public static async updateHealthcheck(
+    data: Pick<
+      ContainerImage,
+      | "healthcheckCommand"
+      | "healthcheckStartPeriodSeconds"
+      | "readyDelaySeconds"
+      | "readyTimeoutSeconds"
+    >,
+  ) {
+    const containerImage = await this.findFirstId();
+    if (containerImage === null) return null;
+
+    return prisma.containerImage.update({
+      data,
+      where: { id: containerImage.id },
+      select: this.HEALTHCHECK_SELECT,
     });
   }
 }
