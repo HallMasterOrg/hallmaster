@@ -35,19 +35,29 @@ model Bot {
   clusterSamples       ClusterSample[]
   alerts               Alert[]
   alertWebhook         AlertWebhook?
+  deployments          Deployment[]
+  statusPage           StatusPage?
 
   @@map("bot")
 }
 
 model ContainerImage {
-  id         String  @id @default(uuid())
-  serverName String  @unique @default("host.docker.internal:5000") @map("server_name")
-  image      String
-  tag        String  @default("latest")
-  username   String?
-  password   String?
-  botId      String  @unique @map("bot_id")
-  bot        Bot     @relation(fields: [botId], references: [id], onDelete: Cascade)
+  id           String  @id @default(uuid())
+  serverName   String  @unique @default("host.docker.internal:5000") @map("server_name")
+  image        String
+  tag          String  @default("latest")
+  username     String?
+  password     String?
+  autoRollback Boolean @default(false) @map("auto_rollback")
+  botId        String  @unique @map("bot_id")
+  bot          Bot     @relation(fields: [botId], references: [id], onDelete: Cascade)
+
+  memoryLimitMb                 Int?    @map("memory_limit_mb")
+  cpuLimit                      Float?  @map("cpu_limit")
+  healthcheckCommand            String? @map("healthcheck_command")
+  healthcheckStartPeriodSeconds Int     @default(60) @map("healthcheck_start_period_seconds")
+  readyDelaySeconds             Int?    @map("ready_delay_seconds")
+  readyTimeoutSeconds           Int?    @map("ready_timeout_seconds")
 
   @@map("container_image")
 }
@@ -63,6 +73,8 @@ model Cluster {
   containerId   String               @map("container_id")
   desiredStatus ClusterDesiredStatus @map("desired_status")
   shardIds      Int[]                @map("shard_ids")
+  createdAt     DateTime             @default(now()) @map("created_at")
+  stoppedAt     DateTime?            @map("stopped_at")
   bot           Bot                  @relation(fields: [botId], references: [id], onDelete: Cascade)
 
   @@id([botId, id])
@@ -98,14 +110,16 @@ enum AlertKind {
   CRASH_LOOP
   OOM_KILLED
   DEPLOY_FAILED
+  MORE_SHARDS_RECOMMENDED
 }
 
 model Alert {
   id         String    @id @default(uuid())
   botId      String    @map("bot_id")
-  clusterId  Int       @map("cluster_id")
+  clusterId  Int?      @map("cluster_id")
   kind       AlertKind
   message    String
+  shardIds   Int[]     @default([]) @map("shard_ids")
   startedAt  DateTime  @default(now()) @map("started_at")
   resolvedAt DateTime? @map("resolved_at")
   bot        Bot       @relation(fields: [botId], references: [id], onDelete: Cascade)
@@ -137,4 +151,49 @@ model ProxySettings {
   adminToken  String  @map("admin_token")
 
   @@map("proxy_settings")
+}
+
+enum DeploymentStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+enum DeploymentSource {
+  DASHBOARD
+  CI
+  ROLLBACK
+  AUTO_ROLLBACK
+}
+
+model Deployment {
+  id             String           @id @default(uuid())
+  botId          String           @map("bot_id")
+  serverName     String           @map("server_name")
+  image          String
+  tag            String
+  status         DeploymentStatus @default(RUNNING)
+  message        String?
+  source         DeploymentSource
+  userId         String?          @map("user_id")
+  userName       String?          @map("user_name")
+  rolledBackToId String?          @map("rolled_back_to_id")
+  startedAt      DateTime         @default(now()) @map("started_at")
+  finishedAt     DateTime?        @map("finished_at")
+  bot            Bot              @relation(fields: [botId], references: [id], onDelete: Cascade)
+  rolledBackTo   Deployment?      @relation("Rollback", fields: [rolledBackToId], references: [id], onDelete: SetNull)
+  rollbacks      Deployment[]     @relation("Rollback")
+
+  @@index([botId, startedAt])
+  @@map("deployment")
+}
+
+model StatusPage {
+  botId       String  @id @map("bot_id")
+  enabled     Boolean @default(false)
+  name        String?
+  description String?
+  bot         Bot     @relation(fields: [botId], references: [id], onDelete: Cascade)
+
+  @@map("status_page")
 }

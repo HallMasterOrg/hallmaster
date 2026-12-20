@@ -506,7 +506,12 @@ export default class ProxyService {
   }
 
   public static async upgrade() {
-    await DockerService.pullImage(this.registryImage(env.PROXY_IMAGE));
+    await DockerService.pullImage(this.registryImage(env.PROXY_IMAGE)).catch((error: unknown) => {
+      throw new FailedDependancyException({
+        message: `The proxy image could not be pulled: ${this.reason(error)}`,
+        cause: error,
+      });
+    });
     await this.reconcile();
 
     return this.get();

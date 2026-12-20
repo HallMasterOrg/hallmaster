@@ -11,6 +11,7 @@ import {
   OWNER,
   READ_ONLY_TEAMMATE,
   RECOMMENDED_SHARDS,
+  REGISTRY,
   STRANGER,
   WEBHOOK_URL,
   TEAMMATE,
@@ -69,7 +70,53 @@ async function webhookMessages() {
   return (await response.json()) as WebhookMessage[];
 }
 
+async function recommendShards(shards: number) {
+  const response = await fetch(`${inject("discordURL")}/test/recommended-shards`, {
+    method: "PUT",
+    body: JSON.stringify({ shards }),
+  });
+
+  expect(response.ok).toBe(true);
+}
+
 const titles = async () => (await webhookMessages()).map(({ embeds }) => embeds[0].title);
+
+function docker(...args: string[]) {
+  return execFileSync("docker", args).toString().trim();
+}
+
+function containerImage(clusterId: number) {
+  return docker("inspect", "--format", "{{.Config.Image}}", `${BOT_ID}-${clusterId}`);
+}
+
+function pushBotImage(tag: string) {
+  docker("tag", CONTAINER_IMAGE, `${REGISTRY.address}/bot:${tag}`);
+  docker("push", "--quiet", `${REGISTRY.address}/bot:${tag}`);
+}
+
+async function deployFromCI(token: string, tag: string) {
+  const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+  const started = await fetch(`${inject("apiURL")}/api/webhooks/deploy`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ tag }),
+  });
+  expect(started.status).toBe(202);
+  const { id } = (await started.json()) as { id: string };
+
+  await expect
+    .poll(
+      async () => {
+        const response = await fetch(`${inject("apiURL")}/api/webhooks/deployments/${id}`, {
+          headers,
+        });
+
+        return ((await response.json()) as { status: string }).status;
+      },
+      { timeout: 30_000, interval: 500 },
+    )
+    .toBe("SUCCEEDED");
+}
 
 function containerEnvironment(clusterId: number) {
   const output = execFileSync("docker", [
@@ -81,6 +128,14 @@ function containerEnvironment(clusterId: number) {
 
   return JSON.parse(output.toString()) as string[];
 }
+
+function inspectContainer(clusterId: number, format: string) {
+  return execFileSync("docker", ["inspect", "--format", format, `${BOT_ID}-${clusterId}`])
+    .toString()
+    .trim();
+}
+
+const MB = 1024 * 1024;
 
 describe("first visit", () => {
   it("sends the first visitor of a new instance to the setup page", async () => {
@@ -332,6 +387,84 @@ describe("alerts", () => {
   });
 });
 
+describe("status page", () => {
+  const SERVER_ID = "175928847299117063";
+  let visitor: Page;
+
+  async function reloadUntil(text: string) {
+    await expect
+      .poll(
+        async () => {
+          await visitor.reload();
+          return visitor.getByText(text).count();
+        },
+        { timeout: 45_000, interval: 2_000 },
+      )
+      .toBeGreaterThan(0);
+  }
+
+  beforeAll(async () => {
+    visitor = await newPage(browser);
+  });
+
+  afterAll(async () => {
+    await visitor.context().close();
+  });
+
+  it("is not found until it is turned on", async () => {
+    const response = await visitor.goto("/status");
+
+    expect(response?.status()).toBe(404);
+  });
+
+  it("is turned on from the settings", async () => {
+    await page.goto("/settings");
+    const section = page.locator("section").filter({ hasText: "A public page for your bot" });
+
+    await section.getByText("Public status page").click();
+    await section.getByPlaceholder("Discord name").fill("E2E bot");
+    await section.getByRole("button", { name: "Save the status page" }).click();
+    await visible(page.getByText("Status page is online"));
+  });
+
+  it("shows every cluster operational to a visitor without a session", async () => {
+    await visitor.goto("/status");
+
+    await visible(visitor.getByRole("heading", { name: "E2E bot" }));
+    await visible(visitor.getByText("All systems operational"));
+    await visible(visitor.getByRole("button", { name: "Cluster 00, Shards 0–1: Online" }));
+    await visible(visitor.getByRole("button", { name: "Cluster 01, Shard 2: Online" }));
+    await visible(visitor.getByText("2 of 2 online · 3 of 3 shards"));
+  });
+
+  it("shows a partial outage once a cluster stops", async () => {
+    execFileSync("docker", ["stop", `${BOT_ID}-1`]);
+
+    await reloadUntil("Partial outage: 1 of 2 clusters offline");
+    await visible(visitor.getByRole("button", { name: "Cluster 01, Shard 2: Offline" }));
+    await visible(visitor.getByText("Shard 2 is offline"));
+  });
+
+  it("tells a visitor which shard runs their server", async () => {
+    await visitor.getByLabel("Find your server").fill(SERVER_ID);
+
+    await expect
+      .poll(async () =>
+        (await visitor.getByText("Your server is on").textContent())?.replace(/\s+/g, " ").trim(),
+      )
+      .toBe("Your server is on shard 2 (Cluster 01), which is offline.");
+  });
+
+  it("is operational again once the cluster starts", async () => {
+    await page.goto("/clusters");
+    await page.getByRole("button", { name: "start cluster 01" }).click();
+    await visible(clusterRow(page, 1).getByText("running", { exact: true }));
+
+    await reloadUntil("All systems operational");
+    await visible(visitor.getByText("Shard 2 was offline").first());
+  });
+});
+
 describe("monitoring", () => {
   // The memory widgets show "(0 Bytes)" until the first sample arrives.
   const memorySample = /\(\d+(\.\d+)? (KB|MB|GB)\)/;
@@ -387,6 +520,101 @@ describe("redeploy", () => {
     await visible(clusterRow(page, 0).getByText("running", { exact: true }));
     await visible(clusterRow(page, 1).getByText("running", { exact: true }));
     expect(await page.getByText("outdated").count()).toBe(0);
+  });
+});
+
+describe("shard recommendation", () => {
+  const warning = "Discord recommends 4 shards, the bot runs 3";
+
+  it("warns when Discord recommends more shards than the bot runs", async () => {
+    await recommendShards(4);
+    await page.goto("/settings");
+    await page.getByRole("textbox", { name: "Bot token" }).fill(BOT_TOKEN);
+    await page.getByRole("button", { name: "Save the bot token" }).click();
+    await visible(page.getByText("Token saved"));
+
+    await page.goto("/layout");
+    await visible(page.getByText(warning));
+
+    await page.goto("/alerts");
+    await visible(page.getByRole("region", { name: "Active" }).getByText(warning));
+    await expect.poll(titles, { timeout: 10_000 }).toContain("Discord recommends more shards");
+  });
+
+  it("proposes the recommended shards over the same clusters and resolves the alert once saved", async () => {
+    await page.goto("/layout");
+    await page.getByRole("button", { name: "Use 4 shards" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Confirm action" }).click();
+    await visible(page.getByText("Successfully applied layout"));
+    await visible(page.getByText("Discord recommends 4 shards for this bot"));
+
+    await page.goto("/alerts");
+    await visible(page.getByRole("region", { name: "History" }).getByText(warning));
+    expect(await page.getByRole("region", { name: "Active" }).getByText(warning).count()).toBe(0);
+
+    await page.goto("/clusters");
+    await visible(clusterRow(page, 0).getByText("running", { exact: true }));
+    await visible(clusterRow(page, 1).getByText("running", { exact: true }));
+    expect(containerEnvironment(0)).toEqual(
+      expect.arrayContaining(["TOTAL_SHARDS=4", "SHARD_ID_LIST=0,1"]),
+    );
+    expect(containerEnvironment(1)).toContain("SHARD_ID_LIST=2,3");
+  });
+});
+
+describe("resources", () => {
+  it("limits the memory of the running clusters, then lifts the limit", async () => {
+    await page.goto("/settings");
+    const resources = page.getByRole("form", { name: "Resources" });
+    const memory = resources.getByLabel("Memory limit");
+
+    await memory.fill("256");
+    await resources.getByRole("button", { name: "Save the limits" }).click();
+    await visible(page.getByText("Limits applied"));
+
+    expect(inspectContainer(0, "{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}")).toBe(
+      `${256 * MB} ${256 * MB}`,
+    );
+    expect(inspectContainer(1, "{{.HostConfig.Memory}}")).toBe(`${256 * MB}`);
+
+    await memory.fill("");
+    await resources.getByRole("button", { name: "Save the limits" }).click();
+
+    await expect
+      .poll(() => Number(inspectContainer(1, "{{.HostConfig.Memory}}")), { timeout: 10_000 })
+      .toBeGreaterThan(256 * MB);
+    expect(Number(inspectContainer(0, "{{.HostConfig.Memory}}"))).toBeGreaterThan(256 * MB);
+    await page.reload();
+    await expect.poll(() => resources.getByLabel("Memory limit").inputValue()).toBe("");
+  });
+});
+
+describe("healthcheck", () => {
+  it("waits for the healthcheck of each redeployed cluster", async () => {
+    await page.goto("/settings");
+    await visible(page.getByText("The image has no HEALTHCHECK"));
+
+    const healthcheck = page.getByRole("form", { name: "Healthcheck" });
+    await healthcheck.getByLabel("Healthcheck command").fill("test -f /etc/nginx/nginx.conf");
+    await healthcheck.getByRole("button", { name: "Save the healthcheck" }).click();
+    await visible(page.getByText("Healthcheck saved"));
+    await visible(page.getByText("Changes not deployed to 2 clusters"));
+
+    await page.getByRole("button", { name: "Redeploy clusters" }).click();
+    await page.getByRole("button", { name: "Confirm action" }).click();
+    await visible(page.getByText("Redeploying the clusters"));
+    await page.getByText("Changes not deployed").waitFor({ state: "hidden" });
+
+    expect(inspectContainer(0, "{{json .Config.Healthcheck.Test}}")).toBe(
+      '["CMD-SHELL","test -f /etc/nginx/nginx.conf"]',
+    );
+    expect(inspectContainer(0, "{{.State.Health.Status}}")).toBe("healthy");
+    await expect.poll(() => inspectContainer(1, "{{.State.Health.Status}}")).toBe("healthy");
+
+    await page.goto("/clusters");
+    await visible(clusterRow(page, 0).getByText("running", { exact: true }));
+    await visible(clusterRow(page, 1).getByText("running", { exact: true }));
   });
 });
 
@@ -450,6 +678,75 @@ describe("proxy", () => {
 
     await expect.poll(status, { timeout: 30_000 }).toContain("Not running");
     await visible(page.getByText("Turn the proxy on to see what goes through it"));
+  });
+});
+
+describe("deployments", () => {
+  let webhookToken: string;
+
+  beforeAll(() => {
+    execFileSync("docker", ["rm", "--force", REGISTRY.name], { stdio: "ignore" });
+    docker(
+      "run",
+      "--detach",
+      "--name",
+      REGISTRY.name,
+      "--publish",
+      `${REGISTRY.address.split(":")[1]}:5000`,
+      "registry:2",
+    );
+    pushBotImage("v1");
+    pushBotImage("v2");
+  });
+
+  afterAll(() => {
+    execFileSync("docker", ["rm", "--force", REGISTRY.name], { stdio: "ignore" });
+  });
+
+  it("switches to the image pushed by the CI", async () => {
+    await page.goto("/settings");
+    await page.getByLabel("Container image url").fill(`${REGISTRY.address}/bot:v1`);
+    await page.getByRole("button", { name: "Save the image" }).click();
+    await visible(page.getByText("Image saved"));
+
+    await page.getByRole("button", { name: "Regenerate webhook token" }).click();
+    await page.getByRole("button", { name: "Confirm action" }).click();
+    const token = page.getByLabel("Deploy webhook token");
+    await expect.poll(() => token.inputValue(), { timeout: 5_000 }).toMatch(/^[\w-]{43}$/);
+    webhookToken = await token.inputValue();
+  });
+
+  it("lists the tags deployed by the CI, the last one live", async () => {
+    await deployFromCI(webhookToken, "v1");
+    await deployFromCI(webhookToken, "v2");
+    expect(containerImage(0)).toBe(`${REGISTRY.address}/bot:v2`);
+
+    await page.goto("/deployments");
+    const rows = page.getByRole("region", { name: "History" }).getByRole("listitem");
+    await visible(rows.first().getByText("v2", { exact: true }));
+    await visible(rows.first().getByText("live", { exact: true }));
+    await visible(rows.nth(1).getByText("v1", { exact: true }));
+    await visible(rows.nth(1).getByText("CI", { exact: true }));
+    expect(await rows.first().getByRole("button", { name: "Roll back" }).count()).toBe(0);
+  });
+
+  it("rolls back to the first tag and shows it live again", async () => {
+    const rows = page.getByRole("region", { name: "History" }).getByRole("listitem");
+    await rows.nth(1).getByRole("button", { name: "Roll back" }).click();
+    await rows.nth(1).getByRole("button", { name: "Confirm action" }).click();
+    await visible(page.getByText("Rolling back to v1"));
+
+    await visible(rows.first().getByText(`Rolled back by ${OWNER.global_name}`));
+    await visible(rows.first().getByText("succeeded", { exact: true }));
+    await visible(rows.first().getByText("live", { exact: true }));
+    await visible(rows.first().getByText("v1", { exact: true }));
+    expect(containerImage(0)).toBe(`${REGISTRY.address}/bot:v1`);
+    expect(containerImage(1)).toBe(`${REGISTRY.address}/bot:v1`);
+
+    await page.goto("/settings");
+    await expect
+      .poll(() => page.getByLabel("Container image url").inputValue())
+      .toBe(`${REGISTRY.address}/bot:v1`);
   });
 });
 

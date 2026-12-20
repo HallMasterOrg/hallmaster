@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import DockerService from "#services/docker.service";
 
-const { containers, images, streamAPICall } = vi.hoisted(() => ({
+const { apiCall, containers, images, info, streamAPICall } = vi.hoisted(() => ({
+  apiCall: vi.fn(),
   containers: {
     create: vi.fn(),
     get: vi.fn(),
@@ -20,6 +21,7 @@ const { containers, images, streamAPICall } = vi.hoisted(() => ({
     create: vi.fn(),
     list: vi.fn(),
   },
+  info: vi.fn(),
   streamAPICall: vi.fn(),
 }));
 
@@ -36,6 +38,8 @@ vi.mock("@hallmaster/docker.js", () => ({
   },
   DockerSocket: class {
     async init() {}
+    apiCall = apiCall;
+    info = info;
     streamAPICall = streamAPICall;
   },
   DockerContainersAPI: class {
@@ -327,6 +331,18 @@ describe("deployment pull", () => {
     });
   });
 
+  it("reports a missing tag as not found when it is not on the machine either", async () => {
+    images.list.mockResolvedValue([]);
+    images.create.mockRejectedValue(
+      dockerError(404, "registry.example.com:5000/bot:2.0: not found"),
+    );
+
+    await expect(DockerService.ensureImage(image)).rejects.toMatchObject({
+      status: 404,
+      message: "Image registry.example.com:5000/bot:2.0 not found",
+    });
+  });
+
   it.each([
     "unexpected status from HEAD request to http://registry.example.com:5000/v2/bot/manifests/2.0: 401 Unauthorized",
     "pull access denied, repository does not exist or may require authorization: authorization failed: no basic auth credentials",
@@ -441,6 +457,18 @@ describe("container readiness", () => {
     });
   });
 
+  it("uses the given delay and timeout", async () => {
+    containers.get.mockResolvedValue(state("running"));
+    await DockerService.waitUntilReady("next", { delayMs: 3_000, timeoutMs: 30_000 });
+    expect(containers.get).toHaveBeenCalledTimes(4);
+
+    containers.get.mockReset().mockResolvedValue(state("running", { Status: "starting" }));
+    await expect(
+      DockerService.waitUntilReady("next", { delayMs: 3_000, timeoutMs: 30_000 }),
+    ).rejects.toMatchObject({ message: "the container was not ready after 30 seconds" });
+    expect(containers.get).toHaveBeenCalledTimes(30);
+  });
+
   it("gives up after the timeout", async () => {
     containers.get.mockResolvedValue(state("running", { Status: "starting" }));
 
@@ -449,5 +477,97 @@ describe("container readiness", () => {
       message: "the container was not ready after 300 seconds",
     });
     expect(containers.get).toHaveBeenCalledTimes(300);
+  });
+});
+
+describe("image healthcheck", () => {
+  const image = { serverName: "docker.io", image: "library/bot", tag: "1.0" };
+
+  it.each([
+    [["CMD-SHELL", "node healthcheck.js"], "node healthcheck.js"],
+    [["CMD", "curl", "-f", "http://localhost/health"], "curl -f http://localhost/health"],
+    [["NONE"], null],
+    [[], null],
+  ])("reads the HEALTHCHECK %j of the image", async (Test, command) => {
+    apiCall.mockResolvedValue({ Config: { Healthcheck: { Test } } });
+
+    await expect(DockerService.imageHealthcheck(image)).resolves.toBe(command);
+    expect(apiCall).toHaveBeenCalledWith("GET", "/images/bot:1.0/json");
+  });
+
+  it("tells when the image has no HEALTHCHECK", async () => {
+    apiCall.mockResolvedValue({ Config: { Healthcheck: null } });
+
+    await expect(DockerService.imageHealthcheck(image)).resolves.toBeNull();
+  });
+
+  it("tells nothing about an image that is not pulled yet", async () => {
+    apiCall.mockRejectedValue(new DockerAPIHttpError(404, "No such image: bot:1.0"));
+
+    await expect(DockerService.imageHealthcheck(image)).resolves.toBeNull();
+    expect(images.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects an unexpected image", async () => {
+    apiCall.mockResolvedValue({ Config: { Healthcheck: { Test: "node" } } });
+
+    await expect(DockerService.imageHealthcheck(image)).rejects.toMatchObject({ status: 424 });
+  });
+});
+
+describe("container resources", () => {
+  const resources = { Memory: 512, MemorySwap: 512, NanoCpus: 1_000_000_000 };
+
+  it("reads the memory and cpus of the host", async () => {
+    info.mockResolvedValue({ MemTotal: 8_000, NCPU: 4 });
+
+    await expect(DockerService.hostResources()).resolves.toEqual({ memory: 8_000, cpus: 4 });
+  });
+
+  it("updates the limits of a container", async () => {
+    apiCall.mockResolvedValue({ Warnings: null });
+
+    await DockerService.updateContainerResources("container", resources);
+
+    expect(apiCall).toHaveBeenCalledWith("POST", "/containers/container/update", {
+      body: JSON.stringify(resources),
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+
+  it("skips a container that is gone, it gets the limits once created again", async () => {
+    apiCall.mockRejectedValue(new DockerAPIHttpError(404, "no such container"));
+
+    await expect(
+      DockerService.updateContainerResources("container", resources),
+    ).resolves.toBeUndefined();
+  });
+
+  it("reports the reason Docker refused the limits", async () => {
+    apiCall.mockRejectedValue(
+      new DockerAPIHttpError(
+        400,
+        JSON.stringify({ message: "Minimum memory limit allowed is 6MB" }),
+      ),
+    );
+
+    await expect(
+      DockerService.updateContainerResources("container", resources),
+    ).rejects.toMatchObject({
+      status: 424,
+      message: "Docker Engine API returned a 400 Minimum memory limit allowed is 6MB",
+    });
+  });
+
+  it("reads the limits of the containers that still exist", async () => {
+    containers.get.mockImplementation((id: string) =>
+      id === "gone"
+        ? Promise.reject(new DockerAPIHttpError(404, "no such container"))
+        : Promise.resolve({ Id: id, HostConfig: { Memory: 512, NanoCpus: 0 } }),
+    );
+
+    await expect(DockerService.containerResources(["container", "gone"])).resolves.toEqual(
+      new Map([["container", { Memory: 512, NanoCpus: 0 }]]),
+    );
   });
 });

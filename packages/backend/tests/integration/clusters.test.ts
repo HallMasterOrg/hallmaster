@@ -119,6 +119,29 @@ describe("cluster actions", () => {
     expect(await containerState(0)).toBe("running");
   });
 
+  it("remembers since when a cluster is stopped on purpose", async () => {
+    const stoppedAt = async (id: number) =>
+      (await prisma.cluster.findFirstOrThrow({ where: { id } })).stoppedAt;
+
+    expect(await stoppedAt(0)).toBeNull();
+
+    await call("/clusters/0/stop", { method: "POST" });
+    const since = await stoppedAt(0);
+    expect(since).toBeInstanceOf(Date);
+
+    await call("/clusters/0/stop", { method: "POST" });
+    await call("/clusters/stop", { method: "POST" });
+    expect(await stoppedAt(0)).toEqual(since);
+    expect(await stoppedAt(1)).toBeInstanceOf(Date);
+
+    await call("/clusters/0/start", { method: "POST" });
+    expect(await stoppedAt(0)).toBeNull();
+    expect(await stoppedAt(1)).toBeInstanceOf(Date);
+
+    await call("/clusters/start", { method: "POST" });
+    expect(await stoppedAt(1)).toBeNull();
+  });
+
   it("recreates the container of a cluster removed outside HallMaster", async () => {
     await removeContainerOutsideHallMaster(1);
 

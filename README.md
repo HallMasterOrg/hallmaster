@@ -14,9 +14,14 @@ HallMaster is an open-source platform designed to centralize the orchestration a
 - Starts, stops and restarts one cluster or several at once. An action is refused while another one runs on the same cluster or while the layout changes.
 - Shows the live status, logs, CPU and memory of each cluster, and the total for the bot.
 - Keeps the CPU and memory of the clusters for 7 days, and shows them over the last hour, 6 hours, 24 hours or 7 days.
+- Limits the memory and CPU of every cluster from the settings, applied right away to the running clusters, and suggests limits from the peak use of the last 7 days.
 - Raises an alert when a cluster that should run stops, keeps crashing, runs out of memory or fails a deployment.
+- Checks every 6 hours how many shards Discord recommends for the bot. When it is more than the bot runs, it raises an alert, warns on the Layout page and offers a layout with the recommended shards spread evenly over the current clusters ("Use N shards"), which you review and save yourself.
 - Starts and redeploys the clusters one by one, each once the previous one is ready, and brings every cluster back to the previous version when a redeploy fails (see [Deployments](#deployments)).
 - Deploys a new tag of the bot image when your CI calls a webhook (see [Deploy from your CI](#deploy-from-your-ci)).
+- Keeps the history of the last 100 deployments, and rolls back to the tag of an earlier one by hand or automatically (see [History and rollback](#history-and-rollback)).
+- Lets you set the healthcheck of the clusters and how long a deployment waits for them from the settings, without rebuilding the image.
+- Publishes an optional status page at `/status` for the users of your bot: whether each cluster is online, the uptime of the last 90 days, the recent incidents and the state of the Discord Gateway and API. It shows no container, image, log or alert message. Turn it on in the settings.
 - Runs an optional proxy in front of the Discord API, so every cluster shares the rate limits of the bot instead of each one hitting them on its own (see [Discord API proxy](#discord-api-proxy)).
 
 ## What it does not do
@@ -25,7 +30,7 @@ HallMaster is an open-source platform designed to centralize the orchestration a
 - It only runs containers on the machine where the backend runs (through the local Docker socket). There is no multi-machine setup yet.
 - It does not build your bot: push its image to a registry first, then give HallMaster the image URL.
 - It does not scale or reshard on its own: you change the cluster layout by hand.
-- Changing the bot token, the image or the environment variables in the settings does not restart the running clusters. Redeploy them from the settings to apply the new values.
+- Changing the bot token, the image, the environment variables or the healthcheck command in the settings does not restart the running clusters. Redeploy them from the settings to apply the new values. Memory and CPU limits are the exception: they apply to the running clusters right away, and a memory limit under what a running cluster uses is refused.
 - Deployments are not free of downtime: each cluster is stopped while its new container starts and connects its shards. The other clusters keep running.
 - The Discord API proxy only limits the bots that read `DISCORD_API_URL` (see [Discord API proxy](#discord-api-proxy)). A bot that ignores it keeps calling Discord directly, outside the shared limits.
 - There is no alert yet when the proxy goes down. Its containers restart on their own, and the Proxy page shows its state.
@@ -143,20 +148,24 @@ docker compose up -d
 
 The dashboard listens on `4411`, the backend on `3000` and PostgreSQL on `127.0.0.1:5432`. When a port is taken, set `HALLMASTER_BACKEND_PORT` or `HALLMASTER_DATABASE_PORT` in a `.env` file next to `docker-compose.yml`.
 
+The status page is served by the dashboard at `<ORIGIN>/status`, so sharing its link also shares the URL of your dashboard. If a reverse proxy restricts who can reach the dashboard, let `/status` and `/_app/*` through to keep the page public. While the page is on, the backend reads `https://discordstatus.com/api/v2/summary.json` to show the state of Discord, so it needs outbound access to it. Without it, the page leaves that section out.
+
 The [Discord API proxy](#discord-api-proxy) runs the public `ghcr.io/hallmasterorg/hallmaster-proxy` image by default. On a host that cannot reach ghcr.io, build it from `packages/proxy` (`docker build -t hallmaster-proxy packages/proxy`) and set `PROXY_IMAGE=hallmaster-proxy` in `secrets/backend/.env.production`.
 
 ## Deployments
 
 HallMaster never restarts every cluster at once. Saving a layout starts the clusters one by one, and a redeploy (from the settings or from your CI) replaces them one by one: it stops a cluster, starts its new container, waits until it is ready, then moves on to the next one. Each cluster is down while its new container starts, but the bot never runs two containers for the same shards, so it never receives an event twice.
 
-A container is ready once it is healthy when the image declares a [`HEALTHCHECK`](https://docs.docker.com/reference/dockerfile/#healthcheck), or once it has run for `CLUSTER_READY_DELAY_SECONDS` (10 by default) otherwise. Declare a health check that passes once the shards of the cluster are connected, so that the next cluster only starts once they are:
+A container is ready once it is healthy when it has a health check, or once it has run for the ready delay (10 seconds by default) otherwise. Declare a health check that passes once the shards of the cluster are connected, so that the next cluster only starts once they are, either as a [`HEALTHCHECK`](https://docs.docker.com/reference/dockerfile/#healthcheck) in the image:
 
 ```dockerfile
 # the bot creates /tmp/ready once its client is ready
 HEALTHCHECK --interval=5s --start-period=5m --start-interval=1s CMD test -f /tmp/ready
 ```
 
-When a container exits, turns unhealthy or is not ready after `CLUSTER_READY_TIMEOUT_SECONDS` (300 by default):
+or as a healthcheck command in the settings (for example `test -f /tmp/ready`), which overrides the image's and applies on the next redeploy. The settings also set the ready delay and how long a deployment waits for a cluster; `CLUSTER_READY_DELAY_SECONDS` and `CLUSTER_READY_TIMEOUT_SECONDS` are the defaults when they are left empty.
+
+When a container exits, turns unhealthy or is not ready in time (300 seconds by default):
 
 - during a redeploy, every cluster already replaced goes back to its previous container and the saved image does not change;
 - while a layout starts, HallMaster goes on with the next cluster.
@@ -164,6 +173,20 @@ When a container exits, turns unhealthy or is not ready after `CLUSTER_READY_TIM
 Either way, the cluster gets a "deploy failed" alert with the reason. Each deployment reconnects every shard to Discord, which counts against the daily session start limit of the bot.
 
 While a deployment runs, the clusters show as updating and the other actions on them answer `409 Conflict`. If the backend stops in the middle of a redeploy, it brings the clusters back to their previous containers when it starts again.
+
+### History and rollback
+
+The Deployments page, under Administration, lists the last 100 deployments to the clusters: the CI webhook, the Redeploy clusters button, and the rollbacks. Each one shows its tag, its status, who started it, when, how long it took and why it failed. The last successful one is marked live: a failed deployment brings the clusters back to it. The live deployment is never pruned from the history.
+
+Roll back to an earlier successful deployment with its Roll back button. HallMaster redeploys its tag one cluster at a time, pulling it with the saved credentials when it is not on the machine anymore, and saves the tag once every cluster runs it. A rollback is refused when:
+
+- the deployment did not succeed, or ran another registry or image than the saved one;
+- the deployment is live, or has the tag of the live one. A tag such as `latest` can be pushed again, so going back to it would keep the current image. Deploy immutable tags, such as the commit hash, to be able to roll back;
+- another operation is running on the clusters.
+
+The tag is rolled back to as it is in the registry now: if it was pushed again since, the rollback runs the new image.
+
+"Roll back automatically when a deploy fails", off by default, is set at the top of the page. A failed deployment already brings every cluster back to its previous container. When one of them cannot go back, HallMaster redeploys the last successful deployment of the saved image. If that one fails too, it stops there and the "deploy failed" alert stays.
 
 ## Deploy from your CI
 
@@ -196,7 +219,7 @@ done
 | `409` | The bot is not set up in the dashboard yet, or another operation is running on the clusters. |
 | `424` | Docker could not pull the tag, or the registry refused the saved credentials. |
 
-`GET /api/webhooks/deployments/{id}` gives its `status`: `RUNNING`, `SUCCEEDED` or `FAILED` with a `message`. HallMaster keeps the last 20 deployments in memory.
+`GET /api/webhooks/deployments/{id}` gives its `status`: `RUNNING`, `SUCCEEDED` or `FAILED` with a `message`. The id stays valid after a restart of the backend, as long as the deployment is among the last 100. A deployment the restart interrupted ends as `FAILED` with "Interrupted by a restart", and the clusters go back to their previous containers.
 
 ### Try it locally
 

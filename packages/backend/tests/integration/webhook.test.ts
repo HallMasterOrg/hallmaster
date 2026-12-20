@@ -325,3 +325,44 @@ describe("rolling deployment", () => {
     },
   );
 });
+
+describe("automatic rollback", () => {
+  async function history() {
+    const response = await request("/deployments", { token: sessionToken });
+    const { items } = (await response.json()) as {
+      items: { tag: string; source: string; status: string; rolledBackToId: string | null }[];
+    };
+
+    return items.map(({ tag, source, status, rolledBackToId }) => ({
+      tag,
+      source,
+      status,
+      rolledBackToId,
+    }));
+  }
+
+  beforeEach(async () => {
+    const response = await request("/deployments/settings", {
+      method: "PUT",
+      token: sessionToken,
+      body: { autoRollback: true },
+    });
+    expect(response.status).toBe(200);
+  });
+
+  it("leaves the clusters on their previous container when they all went back", async () => {
+    const good = await deploy({ tag: "v2" });
+    expect((await finished(good.body.id)).status).toBe("SUCCEEDED");
+
+    const bad = await deploy({ tag: "crashing" });
+
+    expect((await finished(bad.body.id)).status).toBe("FAILED");
+    expect(await history()).toEqual([
+      { tag: "crashing", source: "CI", status: "FAILED", rolledBackToId: null },
+      { tag: "v2", source: "CI", status: "SUCCEEDED", rolledBackToId: null },
+    ]);
+    expect(await containerImage(0)).toBe(`${REGISTRY}/bot:v2`);
+    expect(await containerState(0)).toBe("running");
+    expect(await savedImage()).toBe(`${REGISTRY}/bot:v2`);
+  });
+});

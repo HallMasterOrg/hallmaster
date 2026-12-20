@@ -32,7 +32,7 @@
   </div>
 
   <div class="input flex items-center gap-1 overflow-hidden">
-    <input class="grow" {...props} />
+    <input {...props} class={["min-w-0 grow", props.class]} />
     {@render suffix?.()}
   </div>
 </label>

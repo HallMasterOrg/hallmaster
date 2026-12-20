@@ -1,6 +1,7 @@
 import type { DockerContainer } from "@hallmaster/docker.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { NotFoundException } from "#exceptions/http-exceptions";
 import ClusterRepository from "#repositories/cluster.repository";
 import ProxySettingsRepository from "#repositories/proxy-settings.repository";
 import type { ProxySnapshot } from "#schemas/proxy.schema";
@@ -430,6 +431,21 @@ describe("proxy settings", () => {
       "admin-token",
     );
     await expect(ProxyService.routing()).resolves.toBeNull();
+  });
+
+  it("explains why the image of the proxy could not be pulled", async () => {
+    givenSettings(true);
+    vi.mocked(DockerService.pullImage).mockRejectedValue(
+      new NotFoundException({
+        message: "Image ghcr.io/hallmasterorg/hallmaster-proxy:latest not found",
+      }),
+    );
+
+    await expect(ProxyService.upgrade()).rejects.toMatchObject({
+      status: 424,
+      message:
+        "The proxy image could not be pulled: Image ghcr.io/hallmasterorg/hallmaster-proxy:latest not found",
+    });
   });
 
   it("keeps the proxy on when a change fails while it already runs", async () => {

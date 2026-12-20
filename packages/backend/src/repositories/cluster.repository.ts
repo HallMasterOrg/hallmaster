@@ -39,12 +39,20 @@ export default class ClusterRepository {
   }
 
   public static async create(
-    data: Pick<Cluster, "id" | "desiredStatus" | "shardIds" | "botId" | "containerId">,
+    data: Pick<Cluster, "id" | "desiredStatus" | "shardIds" | "botId" | "containerId"> &
+      Partial<Pick<Cluster, "createdAt" | "stoppedAt">>,
   ) {
     return prisma.cluster.create({
       data,
       select: this.DEFAULT_SELECT,
     });
+  }
+
+  private static stoppedAt(
+    desiredStatus: Cluster["desiredStatus"],
+    current: Pick<Cluster, "stoppedAt">,
+  ) {
+    return desiredStatus === "STOPPED" ? (current.stoppedAt ?? new Date()) : null;
   }
 
   public static async findFirstBotIdById(id: Cluster["id"]) {
@@ -67,12 +75,16 @@ export default class ClusterRepository {
     desiredStatus: Cluster["desiredStatus"],
     id: Cluster["id"],
   ) {
-    const cluster = await this.findFirstBotIdById(id);
+    const cluster = await prisma.cluster.findFirst({
+      where: { id },
+      select: { botId: true, stoppedAt: true },
+    });
     if (cluster === null) return null;
 
     return prisma.cluster.update({
       data: {
         desiredStatus,
+        stoppedAt: this.stoppedAt(desiredStatus, cluster),
       },
       where: { botId_id: { botId: cluster.botId, id } },
       select: this.DEFAULT_SELECT,
@@ -91,7 +103,7 @@ export default class ClusterRepository {
 
   public static async findMany() {
     return prisma.cluster.findMany({
-      select: this.DEFAULT_SELECT,
+      select: { ...this.DEFAULT_SELECT, createdAt: true, stoppedAt: true },
       orderBy: { id: "asc" },
     });
   }
@@ -120,8 +132,8 @@ export default class ClusterRepository {
     ids: Cluster["id"][],
   ) {
     return prisma.cluster.updateMany({
-      data: { desiredStatus },
-      where: { id: { in: ids } },
+      data: { desiredStatus, stoppedAt: this.stoppedAt(desiredStatus, { stoppedAt: null }) },
+      where: { id: { in: ids }, desiredStatus: { not: desiredStatus } },
     });
   }
 

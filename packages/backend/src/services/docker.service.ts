@@ -16,6 +16,7 @@ import {
   DockerContainerStatsSchema,
   DockerEventActionSchema,
   DockerEventLineSchema,
+  DockerImageInspectSchema,
   type DockerContainerStats,
   type DockerCpuStats,
 } from "#schemas/docker.schema";
@@ -24,18 +25,6 @@ type MethodParameters<
   C extends abstract new (...args: any[]) => any,
   P extends keyof InstanceType<C>,
 > = Parameters<Extract<InstanceType<C>[P], (...args: any[]) => any>>;
-
-export type ContainerCreation = Partial<
-  Omit<DockerContainerCreationBody, "HostConfig" | "NetworkingConfig">
-> & {
-  Healthcheck?: { Test: string[] };
-  HostConfig?: {
-    NetworkMode?: string;
-    RestartPolicy?: { Name: "no" | "always" | "unless-stopped" | "on-failure" };
-    PortBindings?: Record<string, { HostIp: string; HostPort: string }[]>;
-  };
-  NetworkingConfig?: { EndpointsConfig: Record<string, { Aliases: string[] }> };
-};
 
 export type RegistryImage = {
   serverName: string;
@@ -47,6 +36,33 @@ export type RegistryImage = {
 
 type ContainerState = Pick<DockerContainer["State"], "Status" | "ExitCode"> & {
   Health?: DockerContainer["State"]["Health"];
+};
+
+export type ContainerResources = Pick<
+  DockerContainerCreationBody["HostConfig"],
+  "Memory" | "MemorySwap" | "NanoCpus"
+>;
+
+export type ContainerHealthcheck = Pick<
+  DockerContainer["Config"]["Healthcheck"],
+  "Test" | "Interval" | "Timeout" | "Retries" | "StartPeriod" | "StartInterval"
+>;
+
+export type ContainerCreation = Partial<
+  Omit<DockerContainerCreationBody, "HostConfig" | "NetworkingConfig" | "Healthcheck">
+> & {
+  Healthcheck?: Partial<ContainerHealthcheck>;
+  HostConfig?: Partial<
+    Omit<
+      DockerContainerCreationBody["HostConfig"],
+      "NetworkMode" | "RestartPolicy" | "PortBindings"
+    >
+  > & {
+    NetworkMode?: string;
+    RestartPolicy?: { Name: "no" | "always" | "unless-stopped" | "on-failure" };
+    PortBindings?: Record<string, { HostIp: string; HostPort: string }[]>;
+  };
+  NetworkingConfig?: { EndpointsConfig: Record<string, { Aliases: string[] }> };
 };
 
 export type Readiness = {
@@ -198,13 +214,39 @@ export default class DockerService {
       return;
     }
 
-    await this.call(this.pull(image));
+    await this.pullImage(image);
   }
 
   public static async pullImage(image: RegistryImage) {
     await this.pull(image).catch((error: unknown) => {
       throw this.pullFailure(image, error);
     });
+  }
+
+  public static async imageHealthcheck(image: RegistryImage) {
+    const inspect = await this.call(
+      socket.apiCall<unknown>("GET", `/images/${this.familiarReference(image)}/json`),
+      [404],
+    );
+    if (inspect === undefined) return null;
+
+    const result = DockerImageInspectSchema.safeParse(inspect);
+    if (!result.success) {
+      throw new FailedDependancyException({
+        message: "Docker Engine API returned an unexpected image",
+        cause: result.error,
+      });
+    }
+
+    const [kind, ...args] = result.data.Config.Healthcheck?.Test ?? [];
+
+    return kind === "CMD" || kind === "CMD-SHELL" ? args.join(" ") : null;
+  }
+
+  public static async hostResources() {
+    const { MemTotal, NCPU } = await this.call(socket.info());
+
+    return { memory: MemTotal, cpus: NCPU };
   }
 
   public static async containerStates(containerIds: string[]) {
@@ -323,6 +365,35 @@ export default class DockerService {
     await this.removeContainer(name);
 
     return this.call(this.containers.create(body, name));
+  }
+
+  public static async containerResources(containerIds: string[]) {
+    const containers = await Promise.all(
+      containerIds.map((containerId) => this.call(this.containers.get(containerId), [404])),
+    );
+
+    return new Map(
+      containers.flatMap((container) =>
+        container === undefined
+          ? []
+          : [
+              [
+                container.Id,
+                { Memory: container.HostConfig.Memory, NanoCpus: container.HostConfig.NanoCpus },
+              ] as const,
+            ],
+      ),
+    );
+  }
+
+  public static async updateContainerResources(containerId: string, resources: ContainerResources) {
+    await this.call(
+      socket.apiCall<unknown>("POST", `/containers/${containerId}/update`, {
+        body: JSON.stringify(resources),
+        headers: { "Content-Type": "application/json" },
+      }),
+      [404],
+    );
   }
 
   public static async startContainer(
