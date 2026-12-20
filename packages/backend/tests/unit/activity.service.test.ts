@@ -5,6 +5,14 @@ import ActivityRepository from "#repositories/activity.repository";
 import { ACTIVITIES, type ActivityAction, type ActivityDetails } from "#schemas/activity.schema";
 import ActivityService from "#services/activity.service";
 
+vi.mock("#services/discord.service", () => ({
+  default: {
+    avatarUrl: vi.fn((id: string, hash: string | null) =>
+      hash === null ? null : `https://cdn.discordapp.com/avatars/${id}/${hash}.png`,
+    ),
+  },
+}));
+
 vi.mock("#repositories/activity.repository", () => ({
   default: {
     create: vi.fn(),
