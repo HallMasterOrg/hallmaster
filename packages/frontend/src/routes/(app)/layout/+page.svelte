@@ -2,7 +2,9 @@
   import { PlusIcon } from "@lucide/svelte";
 
   import BoundaryFailed from "#lib/components/BoundaryFailed.svelte";
+  import { getUser } from "#lib/remotes/auth.remote.ts";
   import { getClusters } from "#lib/remotes/clusters.remote.ts";
+  import canEdit from "#lib/utils/canEdit.ts";
   import { LayoutManager } from "#lib/utils/LayoutManager.svelte.ts";
 
   import Actions from "./components/Actions.svelte";
@@ -10,31 +12,36 @@
   import RecommendedShards from "./components/RecommendedShards.svelte";
 </script>
 
-{#snippet actionRow(layout?: LayoutManager)}
-  <div class="flex items-center justify-between">
+{#snippet actionRow(layout?: LayoutManager, editable = true)}
+  <div class="flex min-h-8 items-center justify-between">
     <RecommendedShards />
-    <Actions {layout} />
+    {#if editable}
+      <Actions {layout} />
+    {/if}
   </div>
 {/snippet}
 
 <svelte:boundary>
   {let data = $derived(await getClusters())}
   {let layout = $derived(new LayoutManager(data))}
+  {let editable = $derived(canEdit(await getUser()))}
 
-  {@render actionRow(layout)}
+  {@render actionRow(layout, editable)}
 
   <div class="grid grid-cols-1 gap-2 lg:grid-cols-2 xl:grid-cols-3">
     {#each layout.clusters as cluster, index}
-      <Cluster {index} {layout} {cluster} />
+      <Cluster {index} {layout} {cluster} {editable} />
     {/each}
 
-    <button
-      class="btn flex aspect-video rounded-lg bg-surface-50-950 text-surface-700-300 btn-lg hover:text-primary-700-300"
-      aria-label="Add a cluster"
-      onclick={() => layout.add()}
-    >
-      <PlusIcon />
-    </button>
+    {#if editable}
+      <button
+        class="btn flex aspect-video rounded-lg bg-surface-50-950 text-surface-700-300 btn-lg hover:text-primary-700-300"
+        aria-label="Add a cluster"
+        onclick={() => layout.add()}
+      >
+        <PlusIcon />
+      </button>
+    {/if}
   </div>
 
   {#snippet pending()}

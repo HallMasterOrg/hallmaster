@@ -9,6 +9,10 @@
   import toaster from "#lib/utils/toaster.ts";
   import toastError from "#lib/utils/toastError.ts";
 
+  type Props = { editable: boolean };
+
+  let { editable }: Props = $props();
+
   const environment = getEnvironment();
   const form = updateEnvironment.preflight(EnvironmentSchema.partial());
   const fields = form.fields.variables;
@@ -19,7 +23,7 @@
   let ids = $state<string[]>(initial.map(() => crypto.randomUUID()));
   let shown = $state(false);
   let focused: string | undefined;
-  let file: HTMLInputElement;
+  let file = $state<HTMLInputElement>();
 
   const current = () => (fields.value() ?? []) as EnvironmentVariables;
   const serialize = (variables: EnvironmentVariables) =>
@@ -115,7 +119,14 @@
         {@const [issue] = variable.allIssues() ?? []}
 
         <li class="flex flex-col gap-1" in:slide={{ duration: 150 }}>
-          <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] items-center gap-2">
+          <div
+            class={[
+              "grid items-center gap-2",
+              editable
+                ? "grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto]"
+                : "grid-cols-[minmax(0,2fr)_minmax(0,3fr)]",
+            ]}
+          >
             <input
               {...variable.key.as("text")}
               class={["input font-mono text-sm", issue && "border-error-500"]}
@@ -123,8 +134,9 @@
               aria-label="Name"
               autocomplete="off"
               spellcheck="false"
+              readonly={!editable}
               data-row={id}
-              onpaste={paste}
+              onpaste={editable ? paste : undefined}
               {@attach focus}
             />
             <input
@@ -134,15 +146,18 @@
               aria-label={`Value of ${key}`}
               autocomplete="off"
               spellcheck="false"
+              readonly={!editable}
             />
-            <button
-              type="button"
-              class="btn-icon btn-icon-sm hover:preset-tonal-error"
-              aria-label={`Remove ${key}`}
-              onclick={() => remove(index)}
-            >
-              <TrashIcon />
-            </button>
+            {#if editable}
+              <button
+                type="button"
+                class="btn-icon btn-icon-sm hover:preset-tonal-error"
+                aria-label={`Remove ${key}`}
+                onclick={() => remove(index)}
+              >
+                <TrashIcon />
+              </button>
+            {/if}
           </div>
 
           {#if issue}
@@ -154,25 +169,27 @@
   {/if}
 
   <footer class="flex flex-wrap items-center gap-2">
-    <button type="button" class="btn preset-tonal btn-sm" onclick={add}>
-      <PlusIcon /> Add variable
-    </button>
+    {#if editable}
+      <button type="button" class="btn preset-tonal btn-sm" onclick={add}>
+        <PlusIcon /> Add variable
+      </button>
 
-    <button
-      type="button"
-      class="btn preset-tonal btn-sm"
-      title="You can also paste a .env into a name field"
-      onclick={() => file.click()}
-    >
-      <FileUpIcon /> Import .env
-    </button>
-    <input
-      bind:this={file}
-      type="file"
-      class="hidden"
-      aria-label="Import a .env file"
-      onchange={(event) => importFile(event.currentTarget)}
-    />
+      <button
+        type="button"
+        class="btn preset-tonal btn-sm"
+        title="You can also paste a .env into a name field"
+        onclick={() => file?.click()}
+      >
+        <FileUpIcon /> Import .env
+      </button>
+      <input
+        bind:this={file}
+        type="file"
+        class="hidden"
+        aria-label="Import a .env file"
+        onchange={(event) => importFile(event.currentTarget)}
+      />
+    {/if}
 
     {#if ids.length > 0}
       <button

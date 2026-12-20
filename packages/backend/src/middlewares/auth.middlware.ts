@@ -4,7 +4,7 @@ import { jwt, type JwtVariables } from "hono/jwt";
 
 import { ForbiddenException, UnauthorizedException } from "#exceptions/http-exceptions";
 import env from "#lib/env";
-import type { User } from "#prisma/client";
+import type { User, UserRole } from "#prisma/client";
 import UserRepository from "#repositories/user.repository";
 import { ApiErrorSchema } from "#schemas/error.schema";
 
@@ -53,7 +53,7 @@ export const ownerOnly = [
         content: {
           "application/json": {
             schema: resolver(ApiErrorSchema),
-            example: { message: "Only the owner can manage the admins" },
+            example: { message: "Only the owner can manage the members" },
           },
         },
       },
@@ -61,7 +61,32 @@ export const ownerOnly = [
   }),
   createMiddleware<AuthEnv>(async (c, next) => {
     if (c.get("user").role !== "OWNER") {
-      throw new ForbiddenException({ message: "Only the owner can manage the admins" });
+      throw new ForbiddenException({ message: "Only the owner can manage the members" });
+    }
+
+    await next();
+  }),
+] as const;
+
+const MANAGER_ROLES: ReadonlySet<UserRole> = new Set(["OWNER", "ADMIN"]);
+
+export const adminOnly = [
+  describeRoute({
+    responses: {
+      403: {
+        description: "Forbidden",
+        content: {
+          "application/json": {
+            schema: resolver(ApiErrorSchema),
+            example: { message: "Viewers can't make changes" },
+          },
+        },
+      },
+    },
+  }),
+  createMiddleware<AuthEnv>(async (c, next) => {
+    if (!MANAGER_ROLES.has(c.get("user").role)) {
+      throw new ForbiddenException({ message: "Viewers can't make changes" });
     }
 
     await next();

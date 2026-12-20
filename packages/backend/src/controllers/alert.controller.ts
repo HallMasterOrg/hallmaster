@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 
-import authMiddlewares from "#middlewares/auth.middlware";
+import authMiddlewares, { adminOnly } from "#middlewares/auth.middlware";
 import validator from "#middlewares/validator.middleware";
 import { AlertWebhookSchema, UpdateAlertWebhookSchema } from "#schemas/alert-webhook.schema";
 import { AlertsQuerySchema, AlertsSchema } from "#schemas/alert.schema";
@@ -84,6 +84,7 @@ const alertController = new Hono()
         404: botNotFound,
       },
     }),
+    ...adminOnly,
     validator("json", UpdateAlertWebhookSchema),
     async (c) => {
       const webhook = await AlertWebhookService.update(c.req.valid("json"));
@@ -98,6 +99,7 @@ const alertController = new Hono()
       description: "Stop posting the alerts to Discord and forget the webhook",
       responses: { 200: webhookResponse, 404: botNotFound },
     }),
+    ...adminOnly,
     async (c) => {
       const webhook = await AlertWebhookService.remove();
 
@@ -140,6 +142,7 @@ const alertController = new Hono()
         },
       },
     }),
+    ...adminOnly,
     async (c) => {
       const webhook = await AlertWebhookService.test();
 

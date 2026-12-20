@@ -7,6 +7,10 @@
   import toaster from "#lib/utils/toaster.ts";
   import toastError from "#lib/utils/toastError.ts";
 
+  type Props = { editable: boolean };
+
+  let { editable }: Props = $props();
+
   const webhook = getWebhook();
 
   let { enabled } = $derived(await webhook);
@@ -38,29 +42,33 @@
       On
     </p>
 
-    <ConfirmButton
-      label="Regenerate"
-      icon={{ icon: RefreshCwIcon }}
-      aria-label="Regenerate webhook token"
-      title="The previous token stops working right away"
-      class="preset-tonal btn-sm"
-      disabled={!!generateWebhookToken.pending}
-      onclick={generate}
-    />
+    {#if editable}
+      <ConfirmButton
+        label="Regenerate"
+        icon={{ icon: RefreshCwIcon }}
+        aria-label="Regenerate webhook token"
+        title="The previous token stops working right away"
+        class="preset-tonal btn-sm"
+        disabled={!!generateWebhookToken.pending}
+        onclick={generate}
+      />
+    {/if}
   {:else}
     <p class="flex items-center gap-1.5 text-sm text-surface-700-300">
       <CircleOffIcon class="size-elem-sm" />
       Off
     </p>
 
-    <button
-      type="button"
-      class="btn preset-filled-primary-500 btn-sm"
-      disabled={!!generateWebhookToken.pending}
-      onclick={generate}
-    >
-      Generate a token
-    </button>
+    {#if editable}
+      <button
+        type="button"
+        class="btn preset-filled-primary-500 btn-sm"
+        disabled={!!generateWebhookToken.pending}
+        onclick={generate}
+      >
+        Generate a token
+      </button>
+    {/if}
   {/if}
 </div>
 

@@ -8,11 +8,12 @@ import UserService from "#services/user.service";
 vi.mock("#repositories/user.repository", () => ({
   default: {
     create: vi.fn(),
-    createAdmins: vi.fn(),
-    deleteAdminById: vi.fn(),
+    createMembers: vi.fn(),
+    deleteMemberById: vi.fn(),
     findById: vi.fn(),
     findMany: vi.fn(),
     transferOwnership: vi.fn(),
+    updateMemberRole: vi.fn(),
   },
 }));
 
@@ -43,6 +44,14 @@ const admin = {
   displayName: null,
   avatar: null,
   role: "ADMIN" as const,
+  createdAt,
+};
+const viewer = {
+  id: "333333333333333333",
+  username: "viewer",
+  displayName: null,
+  avatar: null,
+  role: "VIEWER" as const,
   createdAt,
 };
 
@@ -79,7 +88,7 @@ describe("users", () => {
   });
 });
 
-describe("add an admin", () => {
+describe("add a member", () => {
   it("saves the Discord profile found with the bot token", async () => {
     vi.mocked(UserRepository.findById).mockResolvedValue(null);
     vi.mocked(DiscordService.getUserById).mockResolvedValue({
@@ -91,7 +100,10 @@ describe("add an admin", () => {
     });
     vi.mocked(UserRepository.create).mockResolvedValue(admin);
 
-    expect(await UserService.addAdmin(admin.id)).toMatchObject({ id: admin.id, role: "ADMIN" });
+    expect(await UserService.addMember(admin.id, "ADMIN")).toMatchObject({
+      id: admin.id,
+      role: "ADMIN",
+    });
     expect(DiscordService.getUserById).toHaveBeenCalledWith("token", admin.id);
     expect(UserRepository.create).toHaveBeenCalledWith({
       id: admin.id,
@@ -102,10 +114,27 @@ describe("add an admin", () => {
     });
   });
 
+  it("gives the chosen role", async () => {
+    vi.mocked(UserRepository.findById).mockResolvedValue(null);
+    vi.mocked(DiscordService.getUserById).mockResolvedValue({
+      id: viewer.id,
+      username: "viewer",
+      global_name: null,
+      discriminator: "0",
+      avatar: null,
+    });
+    vi.mocked(UserRepository.create).mockResolvedValue(viewer);
+
+    expect(await UserService.addMember(viewer.id, "VIEWER")).toMatchObject({ role: "VIEWER" });
+    expect(UserRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ id: viewer.id, role: "VIEWER" }),
+    );
+  });
+
   it("refuses an account that can already log in", async () => {
     vi.mocked(UserRepository.findById).mockResolvedValue(admin);
 
-    await expect(UserService.addAdmin(admin.id)).rejects.toMatchObject({ status: 409 });
+    await expect(UserService.addMember(admin.id, "ADMIN")).rejects.toMatchObject({ status: 409 });
     expect(DiscordService.getUserById).not.toHaveBeenCalled();
   });
 
@@ -113,7 +142,7 @@ describe("add an admin", () => {
     vi.mocked(UserRepository.findById).mockResolvedValue(null);
     vi.mocked(BotRepository.findFirstIdAndToken).mockResolvedValue(null);
 
-    await expect(UserService.addAdmin(admin.id)).rejects.toMatchObject({
+    await expect(UserService.addMember(admin.id, "ADMIN")).rejects.toMatchObject({
       status: 409,
       message: "Register the bot before adding admins",
     });
@@ -130,7 +159,7 @@ describe("add an admin", () => {
       bot: true,
     });
 
-    await expect(UserService.addAdmin(admin.id)).rejects.toMatchObject({
+    await expect(UserService.addMember(admin.id, "ADMIN")).rejects.toMatchObject({
       status: 400,
       message: "A bot cannot be an admin",
     });
@@ -147,32 +176,55 @@ describe("add the Discord team", () => {
     };
   }
 
-  it("adds the admins and developers who accepted their invitation", async () => {
+  it("adds the admins and developers as admins and the read-only members as viewers", async () => {
     vi.mocked(DiscordService.getTeamMembers).mockResolvedValue([
       member("333333333333333333", "admin"),
       member("444444444444444444", "developer"),
       member("555555555555555555", "read_only"),
-      member("666666666666666666", "admin", 1),
     ]);
-    vi.mocked(UserRepository.createAdmins).mockResolvedValue([]);
+    vi.mocked(UserRepository.createMembers).mockResolvedValue([]);
 
     await UserService.addDiscordTeam();
 
     expect(DiscordService.getTeamMembers).toHaveBeenCalledWith("token");
-    expect(UserRepository.createAdmins).toHaveBeenCalledWith([
+    expect(UserRepository.createMembers).toHaveBeenCalledWith([
       {
         id: "333333333333333333",
         username: "user-333333333333333333",
         displayName: null,
         avatar: null,
+        role: "ADMIN",
       },
       {
         id: "444444444444444444",
         username: "user-444444444444444444",
         displayName: null,
         avatar: null,
+        role: "ADMIN",
+      },
+      {
+        id: "555555555555555555",
+        username: "user-555555555555555555",
+        displayName: null,
+        avatar: null,
+        role: "VIEWER",
       },
     ]);
+  });
+
+  it("skips pending invitations, unknown team roles and bots", async () => {
+    const bot = member("888888888888888888", "developer");
+    vi.mocked(DiscordService.getTeamMembers).mockResolvedValue([
+      member("666666666666666666", "admin", 1),
+      member("777777777777777777", "read_only", 1),
+      member("999999999999999999", "owner"),
+      { ...bot, user: { ...bot.user, bot: true } },
+    ]);
+    vi.mocked(UserRepository.createMembers).mockResolvedValue([]);
+
+    await UserService.addDiscordTeam();
+
+    expect(UserRepository.createMembers).toHaveBeenCalledWith([]);
   });
 
   it("returns only the members it added", async () => {
@@ -180,7 +232,7 @@ describe("add the Discord team", () => {
       member(owner.id, "admin"),
       member(admin.id, "admin"),
     ]);
-    vi.mocked(UserRepository.createAdmins).mockResolvedValue([admin]);
+    vi.mocked(UserRepository.createMembers).mockResolvedValue([admin]);
 
     expect(await UserService.addDiscordTeam()).toEqual([
       expect.objectContaining({ id: admin.id, role: "ADMIN" }),
@@ -194,7 +246,7 @@ describe("add the Discord team", () => {
       status: 409,
       message: "The bot does not belong to a Discord team",
     });
-    expect(UserRepository.createAdmins).not.toHaveBeenCalled();
+    expect(UserRepository.createMembers).not.toHaveBeenCalled();
   });
 
   it("needs the bot to read its team", async () => {
@@ -205,30 +257,61 @@ describe("add the Discord team", () => {
   });
 });
 
-describe("remove an admin", () => {
-  it("deletes the admin", async () => {
-    vi.mocked(UserRepository.deleteAdminById).mockResolvedValue(true);
+describe("change the role of a member", () => {
+  it("saves the new role", async () => {
+    vi.mocked(UserRepository.updateMemberRole).mockResolvedValue({ ...viewer, role: "ADMIN" });
 
-    await UserService.removeAdmin(admin.id);
+    expect(await UserService.changeRole(viewer.id, "ADMIN")).toMatchObject({
+      id: viewer.id,
+      role: "ADMIN",
+    });
+    expect(UserRepository.updateMemberRole).toHaveBeenCalledWith(viewer.id, "ADMIN");
+  });
 
-    expect(UserRepository.deleteAdminById).toHaveBeenCalledWith(admin.id);
+  it("keeps the role of the owner", async () => {
+    vi.mocked(UserRepository.updateMemberRole).mockResolvedValue(null);
+    vi.mocked(UserRepository.findById).mockResolvedValue(owner);
+
+    await expect(UserService.changeRole(owner.id, "VIEWER")).rejects.toMatchObject({
+      status: 400,
+      message: "The owner keeps their role, hand the instance over instead",
+    });
+  });
+
+  it("reports an unknown user", async () => {
+    vi.mocked(UserRepository.updateMemberRole).mockResolvedValue(null);
+    vi.mocked(UserRepository.findById).mockResolvedValue(null);
+
+    await expect(UserService.changeRole(viewer.id, "ADMIN")).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+});
+
+describe("remove a member", () => {
+  it("deletes the member", async () => {
+    vi.mocked(UserRepository.deleteMemberById).mockResolvedValue(true);
+
+    await UserService.removeMember(viewer.id);
+
+    expect(UserRepository.deleteMemberById).toHaveBeenCalledWith(viewer.id);
   });
 
   it("keeps the owner", async () => {
-    vi.mocked(UserRepository.deleteAdminById).mockResolvedValue(false);
+    vi.mocked(UserRepository.deleteMemberById).mockResolvedValue(false);
     vi.mocked(UserRepository.findById).mockResolvedValue(owner);
 
-    await expect(UserService.removeAdmin(owner.id)).rejects.toMatchObject({
+    await expect(UserService.removeMember(owner.id)).rejects.toMatchObject({
       status: 400,
       message: "The owner cannot be removed",
     });
   });
 
   it("reports an unknown user", async () => {
-    vi.mocked(UserRepository.deleteAdminById).mockResolvedValue(false);
+    vi.mocked(UserRepository.deleteMemberById).mockResolvedValue(false);
     vi.mocked(UserRepository.findById).mockResolvedValue(null);
 
-    await expect(UserService.removeAdmin(admin.id)).rejects.toMatchObject({ status: 404 });
+    await expect(UserService.removeMember(admin.id)).rejects.toMatchObject({ status: 404 });
   });
 });
 
@@ -250,6 +333,16 @@ describe("transfer the ownership", () => {
       status: 409,
       message: "You are no longer the owner",
     });
+  });
+
+  it("refuses to hand it over to a viewer", async () => {
+    vi.mocked(UserRepository.findById).mockResolvedValue(viewer);
+
+    await expect(UserService.transferOwnership(owner, viewer.id)).rejects.toMatchObject({
+      status: 400,
+      message: "Make this viewer an admin before handing the instance over",
+    });
+    expect(UserRepository.transferOwnership).not.toHaveBeenCalled();
   });
 
   it("refuses to transfer it to the owner", async () => {

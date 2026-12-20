@@ -6,12 +6,16 @@ import {
 import type { User as UserRow } from "#prisma/client";
 import BotRepository from "#repositories/bot.repository";
 import UserRepository from "#repositories/user.repository";
-import type { User, UserId } from "#schemas/user.schema";
+import type { MemberRole, User, UserId } from "#schemas/user.schema";
 
 import DiscordService from "./discord.service";
 
 const ACCEPTED_TEAM_MEMBERSHIP = 2;
-const TEAM_ROLES_WITH_ACCESS = new Set(["admin", "developer"]);
+const TEAM_ROLES = new Map<string, MemberRole>([
+  ["admin", "ADMIN"],
+  ["developer", "ADMIN"],
+  ["read_only", "VIEWER"],
+]);
 
 export default class UserService {
   public static toUser(user: UserRow): User {
@@ -46,7 +50,7 @@ export default class UserService {
     return bot.token;
   }
 
-  public static async addAdmin(id: UserId): Promise<User> {
+  public static async addMember(id: UserId, role: MemberRole): Promise<User> {
     if ((await UserRepository.findById(id)) !== null)
       throw new ConflictException({ message: "This Discord account can already log in" });
 
@@ -60,7 +64,7 @@ export default class UserService {
       username,
       displayName: global_name,
       avatar,
-      role: "ADMIN",
+      role,
     });
 
     return this.toUser(user);
@@ -71,27 +75,33 @@ export default class UserService {
     if (members === null)
       throw new ConflictException({ message: "The bot does not belong to a Discord team" });
 
-    const admins = members
-      .filter(
-        ({ membership_state, role, user }) =>
-          membership_state === ACCEPTED_TEAM_MEMBERSHIP &&
-          TEAM_ROLES_WITH_ACCESS.has(role) &&
-          user.bot !== true,
-      )
-      .map(({ user: { id, username, global_name, avatar } }) => ({
-        id,
-        username,
-        displayName: global_name,
-        avatar,
-      }));
+    const newMembers = members.flatMap(({ membership_state, role: teamRole, user }) => {
+      const role = TEAM_ROLES.get(teamRole);
+      if (membership_state !== ACCEPTED_TEAM_MEMBERSHIP || role === undefined || user.bot === true)
+        return [];
 
-    const created = await UserRepository.createAdmins(admins);
+      const { id, username, global_name, avatar } = user;
+
+      return [{ id, username, displayName: global_name, avatar, role }];
+    });
+
+    const created = await UserRepository.createMembers(newMembers);
 
     return created.map((user) => this.toUser(user));
   }
 
-  public static async removeAdmin(id: UserId) {
-    if (await UserRepository.deleteAdminById(id)) return;
+  public static async changeRole(id: UserId, role: MemberRole): Promise<User> {
+    const user = await UserRepository.updateMemberRole(id, role);
+    if (user !== null) return this.toUser(user);
+
+    await this.findById(id);
+    throw new BadRequestException({
+      message: "The owner keeps their role, hand the instance over instead",
+    });
+  }
+
+  public static async removeMember(id: UserId) {
+    if (await UserRepository.deleteMemberById(id)) return;
 
     await this.findById(id);
     throw new BadRequestException({ message: "The owner cannot be removed" });
@@ -101,6 +111,11 @@ export default class UserService {
     const user = await this.findById(id);
     if (user.id === owner.id)
       throw new BadRequestException({ message: "This user is already the owner" });
+
+    if (user.role === "VIEWER")
+      throw new BadRequestException({
+        message: "Make this viewer an admin before handing the instance over",
+      });
 
     if (!(await UserRepository.transferOwnership(owner.id, user.id)))
       throw new ConflictException({ message: "You are no longer the owner" });

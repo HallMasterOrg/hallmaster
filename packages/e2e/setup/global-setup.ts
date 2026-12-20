@@ -16,12 +16,14 @@ import {
   READ_ONLY_TEAMMATE,
   RECOMMENDED_SHARDS,
   STRANGER,
+  VIEWER,
   WEBHOOK,
   TEAMMATE,
 } from "./fixtures";
 
 declare module "vitest" {
   export interface ProvidedContext {
+    apiURL: string;
     baseURL: string;
     discordURL: string;
   }
@@ -76,7 +78,7 @@ async function waitUntilUp(name: string, url: string, child: ChildProcess) {
   throw new Error(`${name} did not answer on ${url} within 60 s, see .logs/${name}.log`);
 }
 
-const DISCORD_USERS = new Map([OWNER, STRANGER].map((user) => [user.id, user]));
+const DISCORD_USERS = new Map([OWNER, STRANGER, VIEWER].map((user) => [user.id, user]));
 const CLIENT_CREDENTIALS = Buffer.from(`${DISCORD_CLIENT.id}:${DISCORD_CLIENT.secret}`);
 
 const webhookMessages: unknown[] = [];
@@ -283,6 +285,7 @@ export default async function setup(project: TestProject) {
   });
   await waitUntilUp("frontend", `${baseURL}/login`, frontend);
 
+  project.provide("apiURL", `http://127.0.0.1:${backendPort}`);
   project.provide("baseURL", baseURL);
   project.provide("discordURL", discordURL);
 

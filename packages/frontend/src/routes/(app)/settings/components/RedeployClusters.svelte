@@ -8,6 +8,10 @@
   import toaster from "#lib/utils/toaster.ts";
   import toastError from "#lib/utils/toastError.ts";
 
+  type Props = { editable: boolean };
+
+  let { editable }: Props = $props();
+
   const clusters = getClusters();
   const outdated = getOutdatedClusters();
 
@@ -52,16 +56,18 @@
     </p>
   {/if}
 
-  <ConfirmButton
-    label="Redeploy clusters"
-    icon={{ icon: RotateCwIcon }}
-    class="ml-auto preset-tonal btn-sm"
-    title={!deployed
-      ? "No cluster is deployed yet"
-      : updating
-        ? "The clusters are being deployed"
-        : "Replace the clusters one by one with the saved image, token and environment"}
-    disabled={!deployed || updating || !!redeployClusters.pending}
-    onclick={redeploy}
-  />
+  {#if editable}
+    <ConfirmButton
+      label="Redeploy clusters"
+      icon={{ icon: RotateCwIcon }}
+      class="ml-auto preset-tonal btn-sm"
+      title={!deployed
+        ? "No cluster is deployed yet"
+        : updating
+          ? "The clusters are being deployed"
+          : "Replace the clusters one by one with the saved image, token and environment"}
+      disabled={!deployed || updating || !!redeployClusters.pending}
+      onclick={redeploy}
+    />
+  {/if}
 </div>

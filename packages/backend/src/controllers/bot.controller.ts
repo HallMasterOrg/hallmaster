@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 
-import authMiddlewares from "#middlewares/auth.middlware";
+import authMiddlewares, { adminOnly } from "#middlewares/auth.middlware";
 import validator from "#middlewares/validator.middleware";
 import {
   BotDiscordProfileSchema,
@@ -60,6 +60,7 @@ const botController = new Hono()
         },
       },
     }),
+    ...adminOnly,
     validator("json", CreateBotSchema),
     async (c) => {
       const data = c.req.valid("json");
@@ -129,6 +130,7 @@ const botController = new Hono()
         },
       },
     }),
+    ...adminOnly,
     validator("json", CreateBotSchema),
     async (c) => {
       const data = c.req.valid("json");
@@ -160,6 +162,7 @@ const botController = new Hono()
         },
       },
     }),
+    ...adminOnly,
     async (c) => {
       const bot = await BotService.delete();
 
@@ -328,6 +331,7 @@ const botController = new Hono()
         },
       },
     }),
+    ...adminOnly,
     validator("json", ContainerImageSchema),
     async (c) => {
       const data = c.req.valid("json");
@@ -368,6 +372,7 @@ const botController = new Hono()
         },
       },
     }),
+    ...adminOnly,
     validator("json", ContainerImageSchema),
     async (c) => {
       const data = c.req.valid("json");
@@ -441,6 +446,7 @@ const botController = new Hono()
         },
       },
     }),
+    ...adminOnly,
     validator("json", EnvironmentSchema),
     async (c) => {
       const body = c.req.valid("json");
@@ -502,6 +508,7 @@ const botController = new Hono()
         },
       },
     }),
+    ...adminOnly,
     async (c) => {
       const token = await BotService.regenerateWebhookToken();
 
