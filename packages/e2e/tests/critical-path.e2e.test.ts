@@ -70,10 +70,12 @@ async function webhookMessages() {
 }
 
 async function recommendShards(shards: number) {
-  await fetch(`${inject("discordURL")}/test/recommended-shards`, {
+  const response = await fetch(`${inject("discordURL")}/test/recommended-shards`, {
     method: "PUT",
     body: JSON.stringify({ shards }),
   });
+
+  expect(response.ok).toBe(true);
 }
 
 const titles = async () => (await webhookMessages()).map(({ embeds }) => embeds[0].title);

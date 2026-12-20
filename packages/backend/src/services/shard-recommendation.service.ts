@@ -9,6 +9,7 @@ import DiscordService from "./discord.service";
 type Recommendation = { token: Bot["token"]; shards: number; fetchedAt: number };
 
 const REFRESH_INTERVAL = 6 * 60 * 60_000;
+const RETRY_DELAY = 5 * 60_000;
 
 export default class ShardRecommendationService {
   private static cached: Recommendation | null = null;
@@ -18,12 +19,18 @@ export default class ShardRecommendationService {
     console.error("Could not refresh the shards recommended by Discord", error);
   }
 
+  private static alert(shards: number) {
+    AlertService.shardsRecommended(shards).catch((error: unknown) => {
+      console.error("Could not update the alert about the recommended shards", error);
+    });
+  }
+
   private static fetch(token: Bot["token"]) {
     if (this.inflight?.token === token) return this.inflight.shards;
 
     const request = DiscordService.getGatewayBot(token)
-      .then(async ({ shards }) => {
-        await this.remember(token, shards);
+      .then(({ shards }) => {
+        if (this.inflight?.shards === request) this.remember(token, shards);
 
         return shards;
       })
@@ -35,13 +42,14 @@ export default class ShardRecommendationService {
     return request;
   }
 
-  public static async remember(token: Bot["token"], shards: number) {
+  public static remember(token: Bot["token"], shards: number) {
     this.cached = { token, shards, fetchedAt: Date.now() };
-    await AlertService.shardsRecommended(shards);
+    this.alert(shards);
   }
 
   public static forget() {
     this.cached = null;
+    this.inflight = null;
   }
 
   public static async get(): Promise<RecommendedShards> {
@@ -73,13 +81,33 @@ export default class ShardRecommendationService {
   }
 
   public static start() {
-    const refresh = () => {
-      this.refresh().catch((error: unknown) => this.report(error));
+    let failures = 0;
+    let stopped = false;
+    let timer: NodeJS.Timeout | undefined;
+
+    const refresh = async () => {
+      try {
+        await this.refresh();
+        failures = 0;
+      } catch (error) {
+        failures++;
+        this.report(error);
+      }
+
+      if (stopped) return;
+
+      const delay =
+        failures === 0
+          ? REFRESH_INTERVAL
+          : Math.min(RETRY_DELAY * 2 ** (failures - 1), REFRESH_INTERVAL);
+      timer = setTimeout(() => void refresh(), delay);
     };
-    const interval = setInterval(refresh, REFRESH_INTERVAL);
 
-    refresh();
+    void refresh();
 
-    return () => clearInterval(interval);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
   }
 }

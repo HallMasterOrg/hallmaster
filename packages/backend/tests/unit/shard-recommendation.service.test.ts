@@ -17,7 +17,8 @@ vi.mock("#services/discord.service", () => ({
   default: { getGatewayBot: vi.fn() },
 }));
 
-const HOUR = 60 * 60_000;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 
 function givenToken(token: string | null) {
   vi.mocked(BotRepository.findFirstToken).mockResolvedValue(token === null ? null : { token });
@@ -31,6 +32,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.useFakeTimers();
   ShardRecommendationService.forget();
+  vi.mocked(AlertService.shardsRecommended).mockResolvedValue();
   givenToken("token");
   givenRecommendation(4);
 });
@@ -76,10 +78,35 @@ describe("cached recommendation", () => {
   });
 
   it("uses the recommendation read while checking a token", async () => {
-    await ShardRecommendationService.remember("token", 3);
+    ShardRecommendationService.remember("token", 3);
 
     expect(await ShardRecommendationService.get()).toEqual({ shards: 3 });
     expect(DiscordService.getGatewayBot).not.toHaveBeenCalled();
+  });
+
+  it("answers even when the alert cannot be updated", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(AlertService.shardsRecommended).mockRejectedValue(new Error("database down"));
+
+    expect(await ShardRecommendationService.get()).toEqual({ shards: 4 });
+    await vi.waitFor(() => expect(error).toHaveBeenCalledOnce());
+  });
+
+  it("drops a Discord answer that arrives after the bot is gone", async () => {
+    let answer = (_shards: { shards: number }) => {};
+    vi.mocked(DiscordService.getGatewayBot).mockReturnValue(
+      new Promise((resolve) => (answer = resolve)),
+    );
+
+    const read = ShardRecommendationService.get();
+    await vi.waitFor(() => expect(DiscordService.getGatewayBot).toHaveBeenCalled());
+    ShardRecommendationService.forget();
+    answer({ shards: 4 });
+    await read;
+
+    await ShardRecommendationService.check();
+
+    expect(AlertService.shardsRecommended).not.toHaveBeenCalled();
   });
 
   it("refuses the read before a bot is registered", async () => {
@@ -127,17 +154,36 @@ describe("refresh", () => {
     expect(AlertService.shardsRecommended).toHaveBeenLastCalledWith(6);
   });
 
-  it("keeps refreshing after Discord failed", async () => {
+  it("tries again after 5 minutes, then waits twice as long after each failure", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.mocked(DiscordService.getGatewayBot).mockRejectedValueOnce(new Error("unreachable"));
+    vi.mocked(DiscordService.getGatewayBot)
+      .mockRejectedValueOnce(new Error("unreachable"))
+      .mockRejectedValueOnce(new Error("unreachable"));
 
     const stop = ShardRecommendationService.start();
-    await vi.advanceTimersByTimeAsync(6 * HOUR);
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    expect(DiscordService.getGatewayBot).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(9 * MINUTE);
+    expect(DiscordService.getGatewayBot).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(MINUTE);
     stop();
 
-    expect(error).toHaveBeenCalledOnce();
+    expect(DiscordService.getGatewayBot).toHaveBeenCalledTimes(3);
+    expect(error).toHaveBeenCalledTimes(2);
     expect(await ShardRecommendationService.get()).toEqual({ shards: 4 });
-    expect(DiscordService.getGatewayBot).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops refreshing once stopped", async () => {
+    const stop = ShardRecommendationService.start();
+    await vi.advanceTimersByTimeAsync(0);
+    stop();
+
+    await vi.advanceTimersByTimeAsync(12 * HOUR);
+
+    expect(DiscordService.getGatewayBot).toHaveBeenCalledOnce();
   });
 
   it("forgets the recommendation once the bot is gone", async () => {

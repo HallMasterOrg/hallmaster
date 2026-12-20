@@ -47,7 +47,7 @@ export default class BotService {
       id: Buffer.from(token.split(".")[0], "base64").toString("ascii"),
       token,
     });
-    await ShardRecommendationService.remember(token, shards);
+    ShardRecommendationService.remember(token, shards);
 
     return {
       id,
@@ -63,7 +63,7 @@ export default class BotService {
 
     const updated = await BotRepository.updateToken({ token });
     if (updated === null) throw new NotFoundException({ message: "Bot not found" });
-    await ShardRecommendationService.remember(token, shards);
+    ShardRecommendationService.remember(token, shards);
 
     return {
       id: updated.id,
