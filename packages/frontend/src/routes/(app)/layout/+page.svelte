@@ -11,8 +11,8 @@
 </script>
 
 {#snippet actionRow(layout?: LayoutManager)}
-  <div class="flex items-center justify-between">
-    <RecommendedShards />
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <RecommendedShards {layout} />
     <Actions {layout} />
   </div>
 {/snippet}

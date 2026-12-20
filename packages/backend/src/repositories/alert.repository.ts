@@ -25,6 +25,13 @@ export default class AlertRepository {
     });
   }
 
+  public static async findFirstActiveByKind(botId: Alert["botId"], kind: Alert["kind"]) {
+    return prisma.alert.findFirst({
+      where: { botId, kind, resolvedAt: null },
+      select: this.DEFAULT_SELECT,
+    });
+  }
+
   public static async findMany(
     botId: Alert["botId"],
     { active, limit }: { active?: boolean; limit: number },

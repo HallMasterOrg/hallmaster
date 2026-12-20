@@ -13,7 +13,7 @@ import {
   stopContainerOutsideHallMaster,
 } from "./helpers";
 
-type Alert = { clusterId: number; kind: string; message: string; resolvedAt: string | null };
+type Alert = { clusterId: number | null; kind: string; message: string; resolvedAt: string | null };
 
 let token: string;
 let unwatch: () => void;
@@ -149,5 +149,54 @@ describe("alerts", () => {
     await expect
       .poll(titles, { timeout: 10_000 })
       .toEqual(["Cluster 01 is down", "Cluster 01: down alert resolved"]);
+  });
+});
+
+describe("shards recommended by Discord", () => {
+  const behind = (message: string, active: boolean) => ({
+    clusterId: null,
+    kind: "MORE_SHARDS_RECOMMENDED",
+    message,
+    active,
+  });
+
+  it("raises an alert about the bot until the layout runs the recommended shards", async () => {
+    const gateway = vi.spyOn(DiscordService, "getGatewayBot").mockResolvedValue({ shards: 4 });
+
+    expect(await call("/bot/recommended-shards")).toEqual({ status: 200, body: { shards: 4 } });
+    expect(await call("/bot/recommended-shards")).toEqual({ status: 200, body: { shards: 4 } });
+    expect(gateway).toHaveBeenCalledOnce();
+    expect(await alerts("?active=true")).toEqual([
+      behind("Discord recommends 4 shards, the bot runs 2", true),
+    ]);
+
+    const { status } = await call("/clusters", {
+      method: "PUT",
+      body: [
+        { id: 0, shardIds: [0, 1] },
+        { id: 1, shardIds: [2, 3] },
+      ],
+    });
+
+    expect(status).toBe(202);
+    expect(await alerts()).toEqual([behind("Discord recommends 4 shards, the bot runs 2", false)]);
+  });
+
+  it("updates the alert with the recommendation read for a new token", async () => {
+    const gateway = vi.spyOn(DiscordService, "getGatewayBot").mockResolvedValue({ shards: 4 });
+    await call("/bot/recommended-shards");
+
+    gateway.mockResolvedValue({ shards: 6 });
+    await call("/bot", { method: "PUT", body: { token: "integration.token" } });
+
+    expect(await call("/bot/recommended-shards")).toEqual({ status: 200, body: { shards: 6 } });
+    expect(await alerts()).toEqual([behind("Discord recommends 6 shards, the bot runs 2", true)]);
+  });
+
+  it("raises nothing when Discord recommends fewer shards than the bot runs", async () => {
+    vi.spyOn(DiscordService, "getGatewayBot").mockResolvedValue({ shards: 1 });
+
+    expect(await call("/bot/recommended-shards")).toEqual({ status: 200, body: { shards: 1 } });
+    expect(await alerts()).toEqual([]);
   });
 });
