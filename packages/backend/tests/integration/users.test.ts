@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import prisma from "#lib/database";
+import UserRepository from "#repositories/user.repository";
 import DiscordService from "#services/discord.service";
 
 import {
@@ -255,6 +256,29 @@ describe("ownership", () => {
     expect(await response.json()).toEqual({
       message: "Make this viewer an admin before handing the instance over",
     });
+    expect(await roles()).toEqual([
+      { id: OWNER.id, role: "OWNER" },
+      { id: VIEWER.id, role: "VIEWER" },
+    ]);
+  });
+
+  it("refuses an admin made a viewer while the instance is being handed over", async () => {
+    await addAdmin(ownerToken, VIEWER, "VIEWER");
+    const findById = UserRepository.findById.bind(UserRepository);
+    vi.spyOn(UserRepository, "findById").mockImplementation(async (id) => {
+      const user = await findById(id);
+
+      return id === VIEWER.id && user !== null ? { ...user, role: "ADMIN" } : user;
+    });
+
+    const response = await request(`/users/${VIEWER.id}/ownership`, {
+      method: "POST",
+      token: ownerToken,
+    });
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ message: "This member is no longer an admin" });
+    vi.mocked(UserRepository.findById).mockRestore();
     expect(await roles()).toEqual([
       { id: OWNER.id, role: "OWNER" },
       { id: VIEWER.id, role: "VIEWER" },

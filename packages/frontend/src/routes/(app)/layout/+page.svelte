@@ -12,7 +12,7 @@
   import RecommendedShards from "./components/RecommendedShards.svelte";
 </script>
 
-{#snippet actionRow(layout?: LayoutManager, editable = true)}
+{#snippet actionRow(layout?: LayoutManager, editable = false)}
   <div class="flex min-h-8 items-center justify-between">
     <RecommendedShards />
     {#if editable}

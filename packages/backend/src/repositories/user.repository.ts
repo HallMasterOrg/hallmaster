@@ -1,6 +1,8 @@
 import prisma from "#lib/database";
 import { Prisma, type User, type UserRole } from "#prisma/client";
 
+class OwnershipRollback extends Error {}
+
 export default class UserRepository {
   static async count() {
     return prisma.user.count();
@@ -54,17 +56,29 @@ export default class UserRepository {
     return count > 0;
   }
 
-  static async transferOwnership(from: User["id"], to: User["id"]) {
-    return prisma.$transaction(async (tx) => {
-      const { count } = await tx.user.updateMany({
-        where: { id: from, role: "OWNER" },
-        data: { role: "ADMIN" },
+  static async transferOwnership(
+    from: User["id"],
+    to: User["id"],
+  ): Promise<"transferred" | "not-owner" | "not-admin"> {
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const demoted = await tx.user.updateMany({
+          where: { id: from, role: "OWNER" },
+          data: { role: "ADMIN" },
+        });
+        if (demoted.count === 0) return "not-owner";
+
+        const promoted = await tx.user.updateMany({
+          where: { id: to, role: "ADMIN" },
+          data: { role: "OWNER" },
+        });
+        if (promoted.count === 0) throw new OwnershipRollback();
+
+        return "transferred";
       });
-      if (count === 0) return false;
-
-      await tx.user.update({ where: { id: to, role: "ADMIN" }, data: { role: "OWNER" } });
-
-      return true;
-    });
+    } catch (error) {
+      if (error instanceof OwnershipRollback) return "not-admin";
+      throw error;
+    }
   }
 }

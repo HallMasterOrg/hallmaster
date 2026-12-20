@@ -236,7 +236,10 @@ const userController = new Hono<AuthEnv>()
           content: {
             "application/json": {
               schema: resolver(ApiErrorSchema),
-              example: { message: "You are no longer the owner" },
+              examples: {
+                Owner: { value: { message: "You are no longer the owner" } },
+                Member: { value: { message: "This member is no longer an admin" } },
+              },
             },
           },
         },

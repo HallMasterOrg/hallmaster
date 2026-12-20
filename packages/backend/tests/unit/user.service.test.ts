@@ -318,7 +318,7 @@ describe("remove a member", () => {
 describe("transfer the ownership", () => {
   it("swaps the roles of the owner and the admin", async () => {
     vi.mocked(UserRepository.findById).mockResolvedValue(admin);
-    vi.mocked(UserRepository.transferOwnership).mockResolvedValue(true);
+    vi.mocked(UserRepository.transferOwnership).mockResolvedValue("transferred");
 
     await UserService.transferOwnership(owner, admin.id);
 
@@ -327,11 +327,21 @@ describe("transfer the ownership", () => {
 
   it("refuses an owner who already handed the instance over", async () => {
     vi.mocked(UserRepository.findById).mockResolvedValue(admin);
-    vi.mocked(UserRepository.transferOwnership).mockResolvedValue(false);
+    vi.mocked(UserRepository.transferOwnership).mockResolvedValue("not-owner");
 
     await expect(UserService.transferOwnership(owner, admin.id)).rejects.toMatchObject({
       status: 409,
       message: "You are no longer the owner",
+    });
+  });
+
+  it("refuses an admin made a viewer while the instance was being handed over", async () => {
+    vi.mocked(UserRepository.findById).mockResolvedValue(admin);
+    vi.mocked(UserRepository.transferOwnership).mockResolvedValue("not-admin");
+
+    await expect(UserService.transferOwnership(owner, admin.id)).rejects.toMatchObject({
+      status: 409,
+      message: "This member is no longer an admin",
     });
   });
 

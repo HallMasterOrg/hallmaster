@@ -117,8 +117,11 @@ export default class UserService {
         message: "Make this viewer an admin before handing the instance over",
       });
 
-    if (!(await UserRepository.transferOwnership(owner.id, user.id)))
+    const transfer = await UserRepository.transferOwnership(owner.id, user.id);
+    if (transfer === "not-owner")
       throw new ConflictException({ message: "You are no longer the owner" });
+    if (transfer === "not-admin")
+      throw new ConflictException({ message: "This member is no longer an admin" });
 
     return this.getAll();
   }
