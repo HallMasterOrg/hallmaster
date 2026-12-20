@@ -156,6 +156,32 @@ describe("history", () => {
     expect(tags).toContain("alpine");
   });
 
+  it("never prunes the live deployment", async () => {
+    const live = await seed({ startedAt: hoursAgo(300) });
+    await prisma.deployment.createMany({
+      data: Array.from({ length: 100 }, (_, index) => ({
+        botId: BOT_ID,
+        serverName: SERVER,
+        image: IMAGE,
+        tag: `failed-${index}`,
+        status: "FAILED" as const,
+        source: "CI" as const,
+        startedAt: hoursAgo(200 - index),
+      })),
+    });
+
+    await call("/clusters/redeploy", { method: "POST" });
+    await settled();
+
+    const ids = (await prisma.deployment.findMany({ select: { id: true, tag: true } })).map(
+      ({ id, tag }) => (id === live.id ? "live" : tag),
+    );
+    expect(ids).toHaveLength(101);
+    expect(ids).toContain("live");
+    expect(ids).not.toContain("failed-0");
+    expect(ids).toContain("failed-1");
+  });
+
   it("marks the deployments interrupted by a restart as failed", async () => {
     const interrupted = await seed({ status: "RUNNING", finishedAt: null });
 
@@ -217,7 +243,7 @@ describe("rollback", () => {
     ).toEqual([
       ["alpine", "ROLLBACK", "SUCCEEDED", true, false],
       ["broken", "CI", "SUCCEEDED", false, true],
-      ["alpine", "CI", "SUCCEEDED", false, true],
+      ["alpine", "CI", "SUCCEEDED", false, false],
     ]);
     expect(await savedImage()).toBe(`${SERVER}/${IMAGE}:alpine`);
   });
@@ -245,6 +271,11 @@ describe("rollback", () => {
       `Only a deployment of the saved image ${SERVER}/${IMAGE} can be rolled back to`,
     ],
     ["the live deployment", { startedAt: hoursAgo(0) }, "The clusters already run this deployment"],
+    [
+      "an older deployment of the live tag",
+      { tag: "live", startedAt: hoursAgo(2) },
+      "The clusters already run the tag live, which may have been pushed again since: roll back to another tag, such as a commit hash",
+    ],
   ])("answers 409 for %s", async (_case, fields, message) => {
     await seed({ tag: "live", startedAt: hoursAgo(1) });
     const target = await seed(fields);
@@ -252,6 +283,17 @@ describe("rollback", () => {
     expect(await call(`/deployments/${target.id}/rollback`, { method: "POST" })).toEqual({
       status: 409,
       body: { message },
+    });
+    expect(await history()).toMatchObject({ total: 2 });
+  });
+
+  it("answers 404 when the tag is gone from the machine and the registry", async () => {
+    await seed({ tag: "live", startedAt: hoursAgo(1) });
+    const target = await seed({ tag: "hallmaster-missing-tag", startedAt: hoursAgo(2) });
+
+    expect(await call(`/deployments/${target.id}/rollback`, { method: "POST" })).toEqual({
+      status: 404,
+      body: { message: `Image ${SERVER}/${IMAGE}:hallmaster-missing-tag not found` },
     });
     expect(await history()).toMatchObject({ total: 2 });
   });

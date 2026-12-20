@@ -86,7 +86,7 @@ const deploymentController = new Hono<AuthEnv>()
     describeRoute({
       tags,
       description:
-        "Replace the clusters one by one in the background with the tag of a previous deployment, pulled with the saved registry credentials. The saved image gets this tag once every cluster runs it.",
+        "Replace the clusters one by one in the background with the tag of a previous deployment, pulled with the saved registry credentials when it is not on the machine anymore. The saved image gets this tag once every cluster runs it. A tag is rolled back to as it is now: the tag of the live deployment is refused, since it may have been pushed again.",
       responses: {
         202: {
           description: "Rollback started",
@@ -95,11 +95,18 @@ const deploymentController = new Hono<AuthEnv>()
           },
         },
         404: {
-          description: "Unknown deployment",
+          description: "Unknown deployment, or its tag is not on the machine nor in the registry",
           content: {
             "application/json": {
               schema: resolver(ApiErrorSchema),
-              example: { message: "Deployment 0b6f6f8e-7c5e-4d55-9a8f-0f4b5a1d2c3e not found" },
+              examples: {
+                "Unknown deployment": {
+                  value: { message: "Deployment 0b6f6f8e-7c5e-4d55-9a8f-0f4b5a1d2c3e not found" },
+                },
+                "Tag removed": {
+                  value: { message: "Image ghcr.io/example/bot:3f2c1a9 not found" },
+                },
+              },
             },
           },
         },
@@ -114,6 +121,12 @@ const deploymentController = new Hono<AuthEnv>()
                   value: { message: "Only a successful deployment can be rolled back to" },
                 },
                 Live: { value: { message: "The clusters already run this deployment" } },
+                "Live tag": {
+                  value: {
+                    message:
+                      "The clusters already run the tag latest, which may have been pushed again since: roll back to another tag, such as a commit hash",
+                  },
+                },
                 "Another image": {
                   value: {
                     message:
@@ -125,6 +138,19 @@ const deploymentController = new Hono<AuthEnv>()
                     message: "Another operation is running on the clusters, retry once it is done",
                   },
                 },
+              },
+            },
+          },
+        },
+        424: {
+          description:
+            "Docker could not pull the tag, or the registry refused the saved credentials",
+          content: {
+            "application/json": {
+              schema: resolver(ApiErrorSchema),
+              example: {
+                message:
+                  "Registry ghcr.io refused the saved credentials: unauthorized: authentication required",
               },
             },
           },

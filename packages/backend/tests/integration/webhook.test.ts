@@ -10,7 +10,6 @@ import socket from "#lib/docker";
 import env from "#lib/env";
 
 import {
-  BOT_ID,
   containerImage,
   containerState,
   createBot,
@@ -351,7 +350,7 @@ describe("automatic rollback", () => {
     expect(response.status).toBe(200);
   });
 
-  it("redeploys the last successful deployment once a deployment fails", async () => {
+  it("leaves the clusters on their previous container when they all went back", async () => {
     const good = await deploy({ tag: "v2" });
     expect((await finished(good.body.id)).status).toBe("SUCCEEDED");
 
@@ -359,44 +358,11 @@ describe("automatic rollback", () => {
 
     expect((await finished(bad.body.id)).status).toBe("FAILED");
     expect(await history()).toEqual([
-      { tag: "v2", source: "AUTO_ROLLBACK", status: "SUCCEEDED", rolledBackToId: good.body.id },
       { tag: "crashing", source: "CI", status: "FAILED", rolledBackToId: null },
       { tag: "v2", source: "CI", status: "SUCCEEDED", rolledBackToId: null },
     ]);
     expect(await containerImage(0)).toBe(`${REGISTRY}/bot:v2`);
-    expect(await savedImage()).toBe(`${REGISTRY}/bot:v2`);
-  });
-
-  it("stops when the automatic rollback fails too", async () => {
-    await prisma.deployment.create({
-      data: {
-        botId: BOT_ID,
-        serverName: REGISTRY,
-        image: "bot",
-        tag: "unhealthy",
-        status: "SUCCEEDED",
-        source: "CI",
-      },
-    });
-
-    const bad = await deploy({ tag: "crashing" });
-
-    expect((await finished(bad.body.id)).status).toBe("FAILED");
-    expect((await history()).slice(0, 2)).toEqual([
-      {
-        tag: "unhealthy",
-        source: "AUTO_ROLLBACK",
-        status: "FAILED",
-        rolledBackToId: expect.any(String),
-      },
-      { tag: "crashing", source: "CI", status: "FAILED", rolledBackToId: null },
-    ]);
-    expect(await containerImage(0)).toBe(`${REGISTRY}/bot:v1`);
     expect(await containerState(0)).toBe("running");
-
-    const alerts = await request("/alerts?active=true", { token: sessionToken });
-    expect(await alerts.json()).toEqual([
-      expect.objectContaining({ clusterId: 0, kind: "DEPLOY_FAILED" }),
-    ]);
+    expect(await savedImage()).toBe(`${REGISTRY}/bot:v2`);
   });
 });

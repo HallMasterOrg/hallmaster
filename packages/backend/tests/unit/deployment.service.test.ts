@@ -161,7 +161,7 @@ describe("recording", () => {
   it.each([
     [{ failure: null }, "SUCCEEDED", null],
     [
-      { failure: "Cluster 1 could not run the image" },
+      { failure: "Cluster 1 could not run the image", restored: true },
       "FAILED",
       "Cluster 1 could not run the image",
     ],
@@ -197,10 +197,13 @@ describe("recording", () => {
     });
   });
 
-  it("keeps only the latest 100 deployments", async () => {
+  it("keeps only the latest 100 deployments, and the live one", async () => {
+    const live = deployment({ tag: "1.0" });
+    vi.mocked(DeploymentRepository.findLastSucceeded).mockResolvedValue(live);
+
     await DeploymentService.deploy({ tag: "2.0" });
 
-    expect(DeploymentRepository.prune).toHaveBeenCalledWith(BOT_ID, 100);
+    expect(DeploymentRepository.prune).toHaveBeenCalledWith(BOT_ID, 100, live.id);
   });
 
   it("refuses to deploy before the setup is finished", async () => {
@@ -283,19 +286,21 @@ describe("history", () => {
       userName: "A1ex",
     });
     const otherImage = deployment({ image: "other-bot" });
+    const liveTag = deployment({ tag: "3.0" });
     vi.mocked(DeploymentRepository.findMany).mockResolvedValue([
       running,
       live,
       failed,
       older,
       otherImage,
+      liveTag,
     ]);
     vi.mocked(DeploymentRepository.count).mockResolvedValue(42);
     vi.mocked(DeploymentRepository.findLastSucceeded).mockResolvedValue(live);
 
-    const { items, total } = await DeploymentService.getAll({ page: 3, limit: 5 });
+    const { items, total } = await DeploymentService.getAll({ page: 3, limit: 6 });
 
-    expect(DeploymentRepository.findMany).toHaveBeenCalledWith(BOT_ID, { skip: 10, take: 5 });
+    expect(DeploymentRepository.findMany).toHaveBeenCalledWith(BOT_ID, { skip: 12, take: 6 });
     expect(total).toBe(42);
     expect(items.map(({ tag, live, rollbackable }) => [tag, live, rollbackable])).toEqual([
       ["4.0", false, false],
@@ -303,6 +308,7 @@ describe("history", () => {
       ["2.5", false, false],
       ["2.0", false, true],
       ["1.0", false, false],
+      ["3.0", false, false],
     ]);
     expect(items[3].triggeredBy).toEqual({ id: user.id, name: "A1ex" });
     expect(items[0].triggeredBy).toBeNull();
@@ -373,6 +379,11 @@ describe("rollback", () => {
     ],
     ["the live deployment", live, "The clusters already run this deployment"],
     [
+      "an older deployment of the live tag",
+      deployment({ tag: "3.0", source: "DASHBOARD" }),
+      "The clusters already run the tag 3.0, which may have been pushed again since: roll back to another tag, such as a commit hash",
+    ],
+    [
       "another image",
       deployment({ image: "other-bot" }),
       "Only a deployment of the saved image registry.example.com:5000/bot can be rolled back to",
@@ -417,8 +428,8 @@ describe("auto rollback", () => {
     vi.mocked(DeploymentRepository.findLastSucceeded).mockResolvedValue(lastSucceeded);
   });
 
-  it("redeploys the last successful deployment of the image when a deployment fails", async () => {
-    rollouts({ failure: "Cluster 0 could not run the image" });
+  it("redeploys the last successful deployment when a cluster could not go back", async () => {
+    rollouts({ failure: "Cluster 0 could not run the image", restored: false });
 
     await DeploymentService.deploy({ tag: "2.0" });
     await ClusterOperationService.idle();
@@ -442,8 +453,8 @@ describe("auto rollback", () => {
 
   it("stops when the automatic rollback fails too", async () => {
     rollouts(
-      { failure: "Cluster 0 could not run 2.0" },
-      { failure: "Cluster 0 could not run 1.5" },
+      { failure: "Cluster 0 could not run 2.0", restored: false },
+      { failure: "Cluster 0 could not run 1.5", restored: false },
     );
 
     await DeploymentService.deploy({ tag: "2.0" });
@@ -460,12 +471,40 @@ describe("auto rollback", () => {
     vi.mocked(ContainerImageRepository.findFirstAutoRollback).mockResolvedValue({
       autoRollback: false,
     });
-    rollouts({ failure: "Cluster 0 could not run the image" });
+    rollouts({ failure: "Cluster 0 could not run the image", restored: false });
 
     await DeploymentService.redeploy(user);
     await ClusterOperationService.idle();
 
     expect(ClusterService.redeploy).toHaveBeenCalledTimes(1);
+  });
+
+  it("does nothing when every cluster went back to its previous container", async () => {
+    rollouts({ failure: "Cluster 0 could not run the image", restored: true });
+
+    await DeploymentService.deploy({ tag: "2.0" });
+    await ClusterOperationService.idle();
+
+    expect(ClusterService.redeploy).toHaveBeenCalledTimes(1);
+  });
+
+  it("redeploys the last successful deployment when the rollout threw", async () => {
+    vi.mocked(ClusterService.redeploy)
+      .mockResolvedValueOnce({
+        clusters: [],
+        deployed: { botId: BOT_ID, ...saved, tag: "2.0" },
+        finished: Promise.reject(new Error("Docker is gone")),
+      })
+      .mockResolvedValueOnce({
+        clusters: [],
+        deployed: { botId: BOT_ID, ...saved, tag: "1.5" },
+        finished: Promise.resolve({ failure: null }),
+      });
+
+    await DeploymentService.deploy({ tag: "2.0" });
+    await ClusterOperationService.idle();
+
+    expect(vi.mocked(ClusterService.redeploy).mock.calls).toEqual([["2.0"], ["1.5"]]);
   });
 
   it("does nothing after a successful deployment", async () => {
@@ -477,7 +516,7 @@ describe("auto rollback", () => {
 
   it("does nothing without a previous successful deployment", async () => {
     vi.mocked(DeploymentRepository.findLastSucceeded).mockResolvedValue(null);
-    rollouts({ failure: "Cluster 0 could not run the image" });
+    rollouts({ failure: "Cluster 0 could not run the image", restored: false });
 
     await DeploymentService.deploy({ tag: "2.0" });
     await ClusterOperationService.idle();

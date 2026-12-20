@@ -36,7 +36,7 @@ export const DeploymentRecordSchema = z.object({
   live: z.boolean().meta({ description: "Whether the clusters run this deployment" }),
   rollbackable: z.boolean().meta({
     description:
-      "Whether it can be rolled back to: it succeeded, is not live, and ran the saved image",
+      "Whether it can be rolled back to: it succeeded, ran the saved image, and is neither live nor of the live tag",
   }),
 });
 export type DeploymentRecord = z.infer<typeof DeploymentRecordSchema>;
@@ -64,7 +64,7 @@ export type Deployments = z.infer<typeof DeploymentsSchema>;
 export const DeploymentSettingsSchema = z.object({
   autoRollback: z.boolean().meta({
     description:
-      "Whether HallMaster redeploys the last successful deployment when a deployment fails",
+      "Whether HallMaster redeploys the last successful deployment when a failed deployment could not bring every cluster back to its previous container",
   }),
 });
 export type DeploymentSettings = z.infer<typeof DeploymentSettingsSchema>;

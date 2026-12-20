@@ -39,21 +39,29 @@ export default class DeploymentService {
     return error instanceof Error ? error.message : String(error);
   }
 
+  private static sameImage(a: SavedImage, b: SavedImage) {
+    return a.serverName === b.serverName && a.image === b.image;
+  }
+
   private static rollbackRefusal(
     deployment: DeploymentRow,
-    liveId: DeploymentRow["id"] | undefined,
+    live: DeploymentRow | null,
     saved: SavedImage,
   ) {
     if (deployment.status !== "SUCCEEDED") {
       return "Only a successful deployment can be rolled back to";
     }
 
-    if (deployment.id === liveId) {
+    if (deployment.id === live?.id) {
       return "The clusters already run this deployment";
     }
 
-    if (deployment.serverName !== saved.serverName || deployment.image !== saved.image) {
+    if (!this.sameImage(deployment, saved)) {
       return `Only a deployment of the saved image ${saved.serverName}/${saved.image} can be rolled back to`;
+    }
+
+    if (live !== null && this.sameImage(live, deployment) && live.tag === deployment.tag) {
+      return `The clusters already run the tag ${deployment.tag}, which may have been pushed again since: roll back to another tag, such as a commit hash`;
     }
 
     return null;
@@ -61,7 +69,7 @@ export default class DeploymentService {
 
   private static toRecord(
     deployment: DeploymentRow,
-    liveId: DeploymentRow["id"] | undefined,
+    live: DeploymentRow | null,
     saved: SavedImage | null,
   ): DeploymentRecord {
     const { userId, userName } = deployment;
@@ -78,8 +86,8 @@ export default class DeploymentService {
       rolledBackToId: deployment.rolledBackToId,
       startedAt: deployment.startedAt.toISOString(),
       finishedAt: deployment.finishedAt?.toISOString() ?? null,
-      live: deployment.id === liveId,
-      rollbackable: saved !== null && this.rollbackRefusal(deployment, liveId, saved) === null,
+      live: deployment.id === live?.id,
+      rollbackable: saved !== null && this.rollbackRefusal(deployment, live, saved) === null,
     };
   }
 
@@ -106,22 +114,26 @@ export default class DeploymentService {
 
     ClusterOperationService.track(
       finished
-        .catch((error: unknown): RolloutOutcome => ({ failure: this.reason(error) }))
+        .catch((error: unknown): RolloutOutcome => ({
+          failure: this.reason(error),
+          restored: false,
+        }))
         .then((outcome) => this.finish(deployment, outcome)),
     );
-    await DeploymentRepository.prune(deployed.botId, KEPT_DEPLOYMENTS);
+    const live = await DeploymentRepository.findLastSucceeded({ botId: deployed.botId });
+    await DeploymentRepository.prune(deployed.botId, KEPT_DEPLOYMENTS, live?.id);
 
     return { clusters, deployment };
   }
 
-  private static async finish(deployment: DeploymentRow, { failure }: RolloutOutcome) {
+  private static async finish(deployment: DeploymentRow, outcome: RolloutOutcome) {
     await DeploymentRepository.finish(deployment.id, {
-      status: failure === null ? "SUCCEEDED" : "FAILED",
-      message: failure,
+      status: outcome.failure === null ? "SUCCEEDED" : "FAILED",
+      message: outcome.failure,
       finishedAt: new Date(),
     });
 
-    if (failure !== null && deployment.source !== "AUTO_ROLLBACK") {
+    if (outcome.failure !== null && !outcome.restored && deployment.source !== "AUTO_ROLLBACK") {
       await this.rollBackAutomatically(deployment).catch((error: unknown) => {
         console.error("Could not roll back automatically", error);
       });
@@ -171,7 +183,7 @@ export default class DeploymentService {
     }
 
     const live = await DeploymentRepository.findLastSucceeded({ botId: target.botId });
-    const refusal = this.rollbackRefusal(target, live?.id, saved);
+    const refusal = this.rollbackRefusal(target, live, saved);
     if (refusal !== null) {
       throw new ConflictException({ message: refusal });
     }
@@ -181,7 +193,7 @@ export default class DeploymentService {
       target.tag,
     );
 
-    return this.toRecord(deployment, live?.id, saved);
+    return this.toRecord(deployment, live, saved);
   }
 
   public static async getAll({ page, limit }: DeploymentsQuery): Promise<Deployments> {
@@ -196,7 +208,7 @@ export default class DeploymentService {
     ]);
 
     return {
-      items: deployments.map((deployment) => this.toRecord(deployment, live?.id, saved)),
+      items: deployments.map((deployment) => this.toRecord(deployment, live, saved)),
       total,
     };
   }

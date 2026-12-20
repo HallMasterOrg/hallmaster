@@ -327,6 +327,18 @@ describe("deployment pull", () => {
     });
   });
 
+  it("reports a missing tag as not found when it is not on the machine either", async () => {
+    images.list.mockResolvedValue([]);
+    images.create.mockRejectedValue(
+      dockerError(404, "registry.example.com:5000/bot:2.0: not found"),
+    );
+
+    await expect(DockerService.ensureImage(image)).rejects.toMatchObject({
+      status: 404,
+      message: "Image registry.example.com:5000/bot:2.0 not found",
+    });
+  });
+
   it.each([
     "unexpected status from HEAD request to http://registry.example.com:5000/v2/bot/manifests/2.0: 401 Unauthorized",
     "pull access denied, repository does not exist or may require authorization: authorization failed: no basic auth credentials",
