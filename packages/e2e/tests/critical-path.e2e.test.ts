@@ -403,6 +403,48 @@ describe("empty environment", () => {
   });
 });
 
+describe("bot profile", () => {
+  async function setProfileStatus(status: 200 | 401 | 503) {
+    const response = await fetch(`${inject("discordURL")}/test/bot-profile-status`, {
+      method: "POST",
+      body: String(status),
+    });
+    expect(response.ok).toBe(true);
+  }
+
+  it("links to Settings for an invalid token and recovers on save without reloading", async () => {
+    await setProfileStatus(401);
+    try {
+      await page.goto("/clusters");
+      await visible(page.getByText("Invalid bot token"));
+      await page.getByRole("link", { name: "Update bot token" }).click();
+      await page.waitForURL("**/settings");
+      await visible(page.getByText("Invalid bot token"));
+    } finally {
+      await setProfileStatus(200);
+    }
+
+    const documentBeforeSave = await page.evaluateHandle(() => document);
+    await page.getByLabel("Bot token", { exact: true }).fill(BOT_TOKEN);
+    await page.getByRole("button", { name: "Save the bot token" }).click();
+    await visible(page.getByText("Token saved"));
+    await visible(page.getByText(BOT_PROFILE.global_name));
+    expect(await documentBeforeSave.evaluate((doc) => doc === document)).toBe(true);
+    await documentBeforeSave.dispose();
+  });
+
+  it("does not blame the token when Discord is unavailable", async () => {
+    await setProfileStatus(503);
+    try {
+      await page.goto("/settings");
+      await visible(page.getByText("Bot profile unavailable"));
+      expect(await page.getByRole("link", { name: "Update bot token" }).count()).toBe(0);
+    } finally {
+      await setProfileStatus(200);
+    }
+  });
+});
+
 describe("deploy webhook", () => {
   it("shows a new token once, then replaces it", async () => {
     await page.goto("/settings");

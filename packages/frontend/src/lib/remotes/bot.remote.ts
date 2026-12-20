@@ -5,7 +5,7 @@ import {
   EnvironmentSchema,
   UpdateClustersSchema,
 } from "@hallmaster/backend/schemas";
-import { redirect } from "@sveltejs/kit";
+import { isHttpError, redirect } from "@sveltejs/kit";
 
 import { api, loginRequired, unwrap } from "#lib/server/api.ts";
 
@@ -30,7 +30,17 @@ export const createBot = form(
 
 export const getBot = query(async () => unwrap(api().bot.$get(), botRequired));
 
-export const getBotProfile = query(async () => unwrap(api().bot.profile.$get(), botRequired));
+export const getBotProfile = query(async () => {
+  try {
+    return await unwrap(api().bot.profile.$get(), botRequired);
+  } catch (error) {
+    // Discord outages also return 424. Only keep the query alive for a replacement token.
+    if (isHttpError(error, 424) && error.body.message === "Invalid Discord bot token") {
+      return null;
+    }
+    throw error;
+  }
+});
 
 export const getContainerImage = query(async () =>
   unwrap(api().bot["container-image"].$get(), botRequired),
@@ -44,7 +54,7 @@ export const getRecommendedShards = query(
 
 export const updateBotToken = form(CreateBotSchema, async (json) => {
   getBot().set(await unwrap(api().bot.$put({ json }), botRequired));
-  await getOutdatedClusters().refresh();
+  await Promise.all([getOutdatedClusters().refresh(), getBotProfile().refresh()]);
 });
 
 export const updateBotImage = form(ContainerImageSchema, async (json) => {
