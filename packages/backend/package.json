@@ -36,7 +36,7 @@
   },
   "dependencies": {
     "@hallmaster/docker.js": "^0.0.28",
-    "@hono/node-server": "^2.1.1",
+    "@hono/node-server": "^2.1.6",
     "@hono/standard-validator": "^0.4.0",
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "^7.4.1",
