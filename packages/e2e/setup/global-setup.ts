@@ -13,6 +13,7 @@ import {
   BOT_TOKEN,
   DISCORD_CLIENT,
   OWNER,
+  PROXY_IMAGE,
   READ_ONLY_TEAMMATE,
   RECOMMENDED_SHARDS,
   STRANGER,
@@ -30,6 +31,7 @@ declare module "vitest" {
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const backendDir = `${root}packages/backend`;
 const frontendDir = `${root}packages/frontend`;
+const proxyDir = `${root}packages/proxy`;
 const logsDir = fileURLToPath(new URL("../.logs/", import.meta.url));
 
 function pnpm(args: string[], options: { cwd?: string; env?: NodeJS.ProcessEnv } = {}) {
@@ -213,6 +215,17 @@ async function answerDiscord(request: IncomingMessage, response: ServerResponse)
   }
 }
 
+function removeProxy() {
+  const ids = execFileSync("docker", ["ps", "-aq", "--filter", "label=dev.hallmaster.proxy"])
+    .toString()
+    .split("\n")
+    .filter(Boolean);
+
+  if (ids.length > 0) {
+    execFileSync("docker", ["rm", "--force", ...ids], { stdio: "ignore" });
+  }
+}
+
 async function startFakeDiscord(port: number) {
   const server: Server = createServer((request, response) => {
     void answerDiscord(request, response);
@@ -237,6 +250,8 @@ function removeBotContainers() {
 export default async function setup(project: TestProject) {
   mkdirSync(logsDir, { recursive: true });
   removeBotContainers();
+  removeProxy();
+  execFileSync("docker", ["build", "--quiet", "--tag", PROXY_IMAGE, proxyDir], { stdio: "ignore" });
 
   if (process.env.E2E_SKIP_BUILD === undefined) {
     pnpm(["--filter", "@hallmaster/backend", "prisma:generate"]);
@@ -269,6 +284,7 @@ export default async function setup(project: TestProject) {
     DISCORD_CLIENT_ID: DISCORD_CLIENT.id,
     DISCORD_CLIENT_SECRET: DISCORD_CLIENT.secret,
     CLUSTER_READY_DELAY_SECONDS: "1",
+    PROXY_IMAGE,
   });
   await waitUntilUp("backend", `http://127.0.0.1:${backendPort}/openapi.json`, backend);
 
@@ -292,5 +308,6 @@ export default async function setup(project: TestProject) {
     await new Promise<void>((resolve) => discord.close(() => resolve()));
     await database.stop();
     removeBotContainers();
+    removeProxy();
   };
 }

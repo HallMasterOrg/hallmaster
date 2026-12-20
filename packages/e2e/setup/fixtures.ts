@@ -16,6 +16,8 @@ export const RECOMMENDED_SHARDS = 2;
 
 export const CONTAINER_IMAGE = "nginx:alpine";
 
+export const PROXY_IMAGE = "hallmaster-proxy:e2e";
+
 export const DISCORD_CLIENT = { id: "e2e-client", secret: "e2e-client-secret" };
 
 export const OWNER = {

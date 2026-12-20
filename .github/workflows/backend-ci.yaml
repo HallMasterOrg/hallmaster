@@ -8,6 +8,7 @@ on:
       - "docker/backend.Dockerfile"
       - "secrets/backend/**"
       - "packages/backend/**"
+      - "packages/proxy/**"
       - ".github/workflows/backend-ci.yaml"
   pull_request:
     paths: *backend-paths

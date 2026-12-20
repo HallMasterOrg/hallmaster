@@ -7,6 +7,7 @@ import {
   DockerContainersAPI,
   DockerImagesAPI,
   type DockerContainer,
+  type DockerContainerCreationBody,
 } from "@hallmaster/docker.js";
 
 import { FailedDependancyException, NotFoundException } from "#exceptions/http-exceptions";
@@ -24,7 +25,19 @@ type MethodParameters<
   P extends keyof InstanceType<C>,
 > = Parameters<Extract<InstanceType<C>[P], (...args: any[]) => any>>;
 
-type RegistryImage = {
+export type ContainerCreation = Partial<
+  Omit<DockerContainerCreationBody, "HostConfig" | "NetworkingConfig">
+> & {
+  Healthcheck?: { Test: string[] };
+  HostConfig?: {
+    NetworkMode?: string;
+    RestartPolicy?: { Name: "no" | "always" | "unless-stopped" | "on-failure" };
+    PortBindings?: Record<string, { HostIp: string; HostPort: string }[]>;
+  };
+  NetworkingConfig?: { EndpointsConfig: Record<string, { Aliases: string[] }> };
+};
+
+export type RegistryImage = {
   serverName: string;
   image: string;
   tag: string;
@@ -218,6 +231,50 @@ export default class DockerService {
     return new Map(containers.map(({ Id, Labels }) => [Id, Labels]));
   }
 
+  public static async containersWithLabel(label: string) {
+    return this.call(this.containers.list({ all: true, filters: { label: [label] } }));
+  }
+
+  public static async inspectContainer(containerId: string) {
+    return this.call(this.containers.get(containerId), [404]);
+  }
+
+  public static async imageId(image: RegistryImage) {
+    const images = await this.call(
+      this.images.list({ filters: { reference: [this.familiarReference(image)] } }),
+    );
+
+    return images.at(0)?.Id;
+  }
+
+  public static async ensureNetwork(name: string, labels: Record<string, string>) {
+    const network = await this.call(
+      socket.apiCall<{ Id: string }>("GET", `/networks/${name}`),
+      [404],
+    );
+    if (network !== undefined) return;
+
+    await this.call(
+      socket.apiCall("POST", "/networks/create", {
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ Name: name, Driver: "bridge", Labels: labels }),
+      }),
+      [409],
+    );
+  }
+
+  public static async connectNetwork(name: string, containerId: string) {
+    const container = await this.call(this.containers.get(containerId));
+    if (name in container.NetworkSettings.Networks) return;
+
+    await this.call(
+      socket.apiCall("POST", `/networks/${name}/connect`, {
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ Container: containerId }),
+      }),
+    );
+  }
+
   public static async containerStartedAt(containerId: string) {
     const container = await this.call(this.containers.get(containerId), [404]);
 
@@ -250,13 +307,13 @@ export default class DockerService {
     return this.parseEvents(response, signal);
   }
 
-  public static async create(...options: MethodParameters<typeof DockerContainersAPI, "create">) {
-    const [, name] = options;
+  public static async create(creation: ContainerCreation, name?: string) {
+    const body = creation as Partial<DockerContainerCreationBody>;
     if (name === undefined) {
-      return this.call(this.containers.create(...options));
+      return this.call(this.containers.create(body));
     }
 
-    const created = await this.call(this.containers.create(...options), [409]);
+    const created = await this.call(this.containers.create(body, name), [409]);
     if (created !== undefined) {
       return created;
     }
@@ -265,7 +322,7 @@ export default class DockerService {
     await this.stopContainer(name);
     await this.removeContainer(name);
 
-    return this.call(this.containers.create(...options));
+    return this.call(this.containers.create(body, name));
   }
 
   public static async startContainer(

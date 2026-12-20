@@ -10,6 +10,7 @@ import alertController from "#controllers/alert.controller";
 import authController from "#controllers/auth.controller";
 import botController from "#controllers/bot.controller";
 import clusterController from "#controllers/cluster.controller";
+import proxyController from "#controllers/proxy.controller";
 import statusController from "#controllers/status.controller";
 import userController from "#controllers/user.controller";
 import webhookController from "#controllers/webhook.controller";
@@ -94,6 +95,7 @@ const routes = app
   .route("/api/auth", authController)
   .route("/api/bot", botController)
   .route("/api/clusters", clusterController)
+  .route("/api/proxy", proxyController)
   .route("/api/status", statusController)
   .route("/api/users", userController)
   .route("/api/webhooks", webhookController);
