@@ -664,8 +664,14 @@ describe("cluster redeploy", () => {
   });
 
   it("saves the deployed tag once every cluster runs it", async () => {
-    const { finished } = await ClusterService.redeploy("2.0");
+    const { deployed, finished } = await ClusterService.redeploy("2.0");
 
+    expect(deployed).toEqual({
+      botId: "bot",
+      serverName: "docker.io",
+      image: "library/alpine",
+      tag: "2.0",
+    });
     await expect(finished).resolves.toEqual({ failure: null });
     expect(DockerService.create).toHaveBeenCalledWith(
       expect.objectContaining({ Image: "docker.io/library/alpine:2.0" }),
@@ -684,6 +690,7 @@ describe("cluster redeploy", () => {
     await expect(finished).resolves.toEqual({
       failure:
         "Cluster 2 could not run docker.io/library/alpine:2.0, the container exited with code 1. Every cluster went back to the previous version",
+      restored: true,
     });
     expect(Object.fromEntries(containers)).toEqual({
       "bot-0": "old-0",
@@ -698,6 +705,27 @@ describe("cluster redeploy", () => {
     expect(AlertService.deploymentFailed).toHaveBeenCalledWith(
       2,
       "Could not run docker.io/library/alpine:2.0: the container exited with code 1. Every cluster went back to the previous version",
+    );
+  });
+
+  it("says when a cluster could not go back to its previous container", async () => {
+    vi.mocked(DockerService.waitUntilReady)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("the container exited with code 1"));
+    vi.mocked(DockerService.startContainer).mockImplementation((id) =>
+      id === "old-0" ? Promise.reject(new Error("no such container")) : Promise.resolve(),
+    );
+
+    const { finished } = await ClusterService.redeploy("2.0");
+
+    await expect(finished).resolves.toEqual({
+      failure:
+        "Cluster 2 could not run docker.io/library/alpine:2.0, the container exited with code 1. Some clusters could not go back to the previous version",
+      restored: false,
+    });
+    expect(AlertService.deploymentFailed).toHaveBeenCalledWith(
+      2,
+      "Could not run docker.io/library/alpine:2.0: the container exited with code 1. Some clusters could not go back to the previous version",
     );
   });
 

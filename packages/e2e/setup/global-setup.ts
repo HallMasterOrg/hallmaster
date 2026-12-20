@@ -22,6 +22,7 @@ import {
 
 declare module "vitest" {
   export interface ProvidedContext {
+    apiURL: string;
     baseURL: string;
     discordURL: string;
   }
@@ -276,7 +277,8 @@ export default async function setup(project: TestProject) {
     DISCORD_CLIENT_SECRET: DISCORD_CLIENT.secret,
     CLUSTER_READY_DELAY_SECONDS: "1",
   });
-  await waitUntilUp("backend", `http://127.0.0.1:${backendPort}/openapi.json`, backend);
+  const apiURL = `http://127.0.0.1:${backendPort}`;
+  await waitUntilUp("backend", `${apiURL}/openapi.json`, backend);
 
   const baseURL = `http://localhost:${frontendPort}`;
   const frontend = start("frontend", ["build"], frontendDir, {
@@ -285,10 +287,11 @@ export default async function setup(project: TestProject) {
     HOST: "127.0.0.1",
     PORT: String(frontendPort),
     ORIGIN: baseURL,
-    API_URL: `http://127.0.0.1:${backendPort}`,
+    API_URL: apiURL,
   });
   await waitUntilUp("frontend", `${baseURL}/login`, frontend);
 
+  project.provide("apiURL", apiURL);
   project.provide("baseURL", baseURL);
   project.provide("discordURL", discordURL);
 
