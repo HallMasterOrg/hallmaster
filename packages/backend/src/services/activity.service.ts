@@ -6,6 +6,7 @@ import {
   type ActivityActor,
   type ActivityDetails,
   type ActivityEntry,
+  type ActivityGroup,
   type ActivityPage,
   type ActivityQuery,
 } from "#schemas/activity.schema";
@@ -28,6 +29,16 @@ const DAY_MILLISECONDS = 24 * 60 * 60 * 1000;
 const LISTED_NAMES = 5;
 
 const ACTOR_NAMES = { CI: "CI", SYSTEM: "HallMaster" } as const;
+
+const FALLBACK_SUMMARIES = {
+  clusters: "changed the clusters",
+  deploys: "changed the deployment",
+  settings: "changed the settings",
+  team: "changed the team",
+  "sign-ins": "signed in",
+} as const satisfies Record<ActivityGroup, string>;
+
+type BulkVerb = { past: string; base: string };
 
 export default class ActivityService {
   public static userName(user: Pick<UserRow, "username" | "displayName">) {
@@ -64,6 +75,14 @@ export default class ActivityService {
     });
   }
 
+  public static async recordBySystem<A extends ActivityAction>(
+    activity: Omit<NewActivity<A>, "actor">,
+  ) {
+    await this.record({ ...activity, actor: { kind: "SYSTEM" } }).catch((error: unknown) => {
+      console.error(`Could not record ${activity.action} in the activity log`, error);
+    });
+  }
+
   private static names(names: string[]) {
     if (names.length <= LISTED_NAMES) return names.join(", ");
 
@@ -97,10 +116,25 @@ export default class ActivityService {
       : `changed the environment: ${parts.join(", ")}`;
   }
 
-  private static bulkSummary(verb: string, { clusters }: ActivityDetails<"clusters.start">) {
+  private static clusterList(ids: number[]) {
+    return `${ids.length === 1 ? "cluster" : "clusters"} ${this.names(ids.map(String))}`;
+  }
+
+  private static bulkSummary(
+    { past, base }: BulkVerb,
+    { clusters, failed }: ActivityDetails<"clusters.start">,
+  ) {
+    if (failed.length === 0) {
+      return clusters.length === 0
+        ? `${past} the clusters, none needed it`
+        : `${past} ${this.count(clusters.length, "cluster")}`;
+    }
+
+    const failure = `could not ${base} ${this.clusterList(failed)}`;
+
     return clusters.length === 0
-      ? `${verb} the clusters, none needed it`
-      : `${verb} ${this.count(clusters.length, "cluster")}`;
+      ? failure
+      : `${past} ${this.count(clusters.length, "cluster")} but ${failure}`;
   }
 
   public static summarize({
@@ -124,11 +158,20 @@ export default class ActivityService {
       case "cluster.remove":
         return `removed ${cluster}`;
       case "clusters.start":
-        return this.bulkSummary("started", ACTIVITIES[action].details.parse(details));
+        return this.bulkSummary(
+          { past: "started", base: "start" },
+          ACTIVITIES[action].details.parse(details),
+        );
       case "clusters.stop":
-        return this.bulkSummary("stopped", ACTIVITIES[action].details.parse(details));
+        return this.bulkSummary(
+          { past: "stopped", base: "stop" },
+          ACTIVITIES[action].details.parse(details),
+        );
       case "clusters.restart":
-        return this.bulkSummary("restarted", ACTIVITIES[action].details.parse(details));
+        return this.bulkSummary(
+          { past: "restarted", base: "restart" },
+          ACTIVITIES[action].details.parse(details),
+        );
       case "clusters.layout": {
         const { clusters, shards } = ACTIVITIES[action].details.parse(details);
 
@@ -138,6 +181,16 @@ export default class ActivityService {
         return "redeployed the clusters";
       case "ci.deploy":
         return `deployed ${this.shortImage(ACTIVITIES[action].details.parse(details).image)}`;
+      case "clusters.rollback": {
+        const { image, cluster: failed } = ACTIVITIES[action].details.parse(details);
+
+        return `put every cluster back on the previous version, cluster ${failed} could not run ${this.shortImage(image)}`;
+      }
+      case "clusters.recover": {
+        const { clusters } = ACTIVITIES[action].details.parse(details);
+
+        return `put ${this.clusterList(clusters)} back on the previous version after an interrupted deploy`;
+      }
       case "bot.register":
         return "registered the bot";
       case "bot.token":
@@ -188,8 +241,12 @@ export default class ActivityService {
   }
 
   private static toEntry(row: ActivityRow): ActivityEntry[] {
-    const { id, at, action, targetId, targetName, details } = row;
+    const { id, at, action, targetId, targetName } = row;
     if (!this.isAction(action)) return [];
+
+    const { group } = ACTIVITIES[action];
+    const parsed = ACTIVITIES[action].details.safeParse(row.details);
+    const details = parsed.success ? parsed.data : {};
 
     return [
       {
@@ -197,10 +254,12 @@ export default class ActivityService {
         at: at.toISOString(),
         actor: this.toActor(row),
         action,
-        group: ACTIVITIES[action].group,
+        group,
         target: targetId === null ? null : { id: targetId, name: targetName },
-        details: ACTIVITIES[action].details.parse(details),
-        summary: this.summarize({ action, targetId, targetName, details }),
+        details,
+        summary: parsed.success
+          ? this.summarize({ action, targetId, targetName, details })
+          : FALLBACK_SUMMARIES[group],
       },
     ];
   }

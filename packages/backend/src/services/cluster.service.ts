@@ -18,6 +18,7 @@ import type {
 } from "#schemas/cluster.schema";
 import type { EnvironmentVariables } from "#schemas/environment.schema";
 
+import ActivityService from "./activity.service";
 import AlertService from "./alert.service";
 import ClusterOperationService from "./cluster-operation.service";
 import DockerService from "./docker.service";
@@ -623,6 +624,10 @@ export default class ClusterService {
         this.pendingStatuses.delete(cluster.id);
       } catch (error) {
         await this.rollBack(replaced, deployment.bot.id);
+        await ActivityService.recordBySystem({
+          action: "clusters.rollback",
+          details: { image, cluster: cluster.id },
+        });
 
         const reason = this.reason(error);
         await this.alert(
@@ -685,7 +690,13 @@ export default class ClusterService {
         if (previous !== undefined) interrupted.push({ ...cluster, containerId: previous });
       }
 
+      if (interrupted.length === 0) return;
+
       await this.rollBack(interrupted, bot.id);
+      await ActivityService.recordBySystem({
+        action: "clusters.recover",
+        details: { clusters: interrupted.map(({ id }) => id) },
+      });
     });
   }
 }

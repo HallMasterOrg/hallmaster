@@ -17,6 +17,7 @@ HallMaster is an open-source platform designed to centralize the orchestration a
 - Raises an alert when a cluster that should run stops, keeps crashing, runs out of memory or fails a deployment.
 - Starts and redeploys the clusters one by one, each once the previous one is ready, and brings every cluster back to the previous version when a redeploy fails (see [Deployments](#deployments)).
 - Deploys a new tag of the bot image when your CI calls a webhook (see [Deploy from your CI](#deploy-from-your-ci)).
+- Keeps an activity log of the changes made to the instance for 90 days: who did what and when, whether a member, the CI or HallMaster itself (for example when it puts the previous version back after a failed deployment). Every member can read it from the Activity page. It never stores a secret: no token, registry password, webhook URL or environment variable value.
 
 ## What it does not do
 

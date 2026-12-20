@@ -284,7 +284,7 @@ const clusterController = new Hono()
       const result = await ClusterService.runActionOnAll(param.action);
       c.set("activity", {
         action: `clusters.${param.action}`,
-        details: { clusters: result.succeeded },
+        details: { clusters: result.succeeded, failed: result.failed.map(({ id }) => id) },
       });
 
       return c.json(result, 200);

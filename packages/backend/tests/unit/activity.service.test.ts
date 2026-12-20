@@ -49,12 +49,12 @@ function row(overrides: Partial<Activity> = {}): Activity {
 
 function summary<A extends ActivityAction>(
   action: A,
-  details: ActivityDetails<A>,
+  details: Partial<ActivityDetails<A>>,
   target: { targetId?: string; targetName?: string } = {},
 ) {
   return ActivityService.summarize({
     action,
-    details,
+    details: details as Activity["details"],
     targetId: target.targetId ?? null,
     targetName: target.targetName ?? null,
   });
@@ -74,6 +74,25 @@ describe("sentences", () => {
     expect(summary("clusters.restart", { clusters: [0, 1, 2] })).toBe("restarted 3 clusters");
     expect(summary("clusters.start", { clusters: [4] })).toBe("started 1 cluster");
     expect(summary("clusters.stop", { clusters: [] })).toBe("stopped the clusters, none needed it");
+  });
+
+  it("names the clusters a bulk action failed on", () => {
+    expect(summary("clusters.restart", { clusters: [0, 1], failed: [2] })).toBe(
+      "restarted 2 clusters but could not restart cluster 2",
+    );
+    expect(summary("clusters.start", { clusters: [], failed: [0, 1] })).toBe(
+      "could not start clusters 0, 1",
+    );
+    expect(summary("clusters.stop", { clusters: [3], failed: [] })).toBe("stopped 1 cluster");
+  });
+
+  it("says when HallMaster put the previous version back", () => {
+    expect(
+      summary("clusters.rollback", { image: "ghcr.io/hallmaster/bot:3f2c1a9", cluster: 2 }),
+    ).toBe("put every cluster back on the previous version, cluster 2 could not run bot:3f2c1a9");
+    expect(summary("clusters.recover", { clusters: [0, 1] })).toBe(
+      "put clusters 0, 1 back on the previous version after an interrupted deploy",
+    );
   });
 
   it("describes the new layout", () => {
@@ -163,6 +182,32 @@ describe("recording", () => {
     ]);
   });
 
+  it("records what HallMaster did on its own without failing the operation", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(ActivityRepository.create)
+      .mockResolvedValueOnce({} as Activity)
+      .mockRejectedValueOnce(new Error("database is down"));
+
+    await ActivityService.recordBySystem({
+      action: "clusters.recover",
+      details: { clusters: [0] },
+    });
+    await expect(
+      ActivityService.recordBySystem({ action: "clusters.recover", details: { clusters: [1] } }),
+    ).resolves.toBeUndefined();
+
+    expect(ActivityRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorKind: "SYSTEM",
+        actorName: "HallMaster",
+        action: "clusters.recover",
+        details: { clusters: [0] },
+      }),
+    );
+    expect(error).toHaveBeenCalledOnce();
+    error.mockRestore();
+  });
+
   it("keeps only the declared details, so a secret passed by mistake is dropped", async () => {
     const details = {
       image: "registry.example.com/bot:2",
@@ -219,7 +264,12 @@ describe("pages", () => {
 
     expect(vi.mocked(ActivityRepository.findMany).mock.calls.map(([query]) => query.where)).toEqual(
       [
-        { actorId: user.id, action: { in: ["clusters.redeploy", "ci.deploy"] } },
+        {
+          actorId: user.id,
+          action: {
+            in: ["clusters.redeploy", "ci.deploy", "clusters.rollback", "clusters.recover"],
+          },
+        },
         { actorKind: "CI" },
       ],
     );
@@ -250,6 +300,43 @@ describe("pages", () => {
         summary: "restarted cluster 2",
       },
     ]);
+  });
+});
+
+describe("old entries", () => {
+  it("falls back to a generic sentence when the details no longer match", async () => {
+    vi.mocked(ActivityRepository.findMany).mockResolvedValue([
+      row({ action: "clusters.layout", details: { count: 2 } }),
+      row({ action: "ci.deploy", details: "bot:1.0" }),
+    ]);
+
+    const { entries } = await ActivityService.getPage({ limit: 50 });
+
+    expect(entries.map(({ details, summary }) => ({ details, summary }))).toEqual([
+      { details: {}, summary: "changed the clusters" },
+      { details: {}, summary: "changed the deployment" },
+    ]);
+  });
+
+  it("reads a bulk action recorded before the failed clusters were kept", async () => {
+    vi.mocked(ActivityRepository.findMany).mockResolvedValue([
+      row({ action: "clusters.restart", details: { clusters: [0, 1] } }),
+    ]);
+
+    const { entries } = await ActivityService.getPage({ limit: 50 });
+
+    expect(entries[0]).toMatchObject({
+      details: { clusters: [0, 1], failed: [] },
+      summary: "restarted 2 clusters",
+    });
+  });
+
+  it("skips an action that no longer exists", async () => {
+    vi.mocked(ActivityRepository.findMany).mockResolvedValue([row({ action: "bot.rename" })]);
+
+    const { entries } = await ActivityService.getPage({ limit: 50 });
+
+    expect(entries).toEqual([]);
   });
 });
 

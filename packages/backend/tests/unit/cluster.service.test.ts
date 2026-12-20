@@ -4,6 +4,7 @@ import BotRepository from "#repositories/bot.repository";
 import ClusterRepository from "#repositories/cluster.repository";
 import ContainerImageRepository from "#repositories/container-image.repository";
 import EnvironmentVariableRepository from "#repositories/environment-variable.repository";
+import ActivityService from "#services/activity.service";
 import AlertService from "#services/alert.service";
 import ClusterOperationService from "#services/cluster-operation.service";
 import ClusterService from "#services/cluster.service";
@@ -11,6 +12,10 @@ import DockerService from "#services/docker.service";
 
 vi.mock("#lib/env", () => ({
   default: { CLUSTER_READY_DELAY_SECONDS: 10, CLUSTER_READY_TIMEOUT_SECONDS: 300 },
+}));
+
+vi.mock("#services/activity.service", () => ({
+  default: { recordBySystem: vi.fn() },
 }));
 
 vi.mock("#services/alert.service", () => ({
@@ -661,6 +666,7 @@ describe("cluster redeploy", () => {
     });
     expect(ContainerImageRepository.updateTag).not.toHaveBeenCalled();
     expect(AlertService.deployed).toHaveBeenCalledWith([0, 1, 2]);
+    expect(ActivityService.recordBySystem).not.toHaveBeenCalled();
   });
 
   it("saves the deployed tag once every cluster runs it", async () => {
@@ -699,6 +705,10 @@ describe("cluster redeploy", () => {
       2,
       "Could not run docker.io/library/alpine:2.0: the container exited with code 1. Every cluster went back to the previous version",
     );
+    expect(ActivityService.recordBySystem).toHaveBeenCalledWith({
+      action: "clusters.rollback",
+      details: { image: "docker.io/library/alpine:2.0", cluster: 2 },
+    });
   });
 
   it("reports the cluster being replaced and the ones waiting for their turn", async () => {
@@ -757,5 +767,18 @@ describe("cluster redeploy", () => {
     expect(ClusterRepository.updateContainerIdById).toHaveBeenCalledWith("old-1", 1);
     expect(DockerService.startContainer).toHaveBeenCalledWith("old-0");
     expect(DockerService.startContainer).toHaveBeenCalledWith("old-1");
+    expect(ActivityService.recordBySystem).toHaveBeenCalledWith({
+      action: "clusters.recover",
+      details: { clusters: [0, 1] },
+    });
+  });
+
+  it("records nothing when no deployment was interrupted", async () => {
+    vi.mocked(BotRepository.findFirstId).mockResolvedValue({ id: "bot" });
+
+    await ClusterService.recover();
+
+    expect(DockerService.renameContainer).not.toHaveBeenCalled();
+    expect(ActivityService.recordBySystem).not.toHaveBeenCalled();
   });
 });

@@ -71,6 +71,6 @@
 
 {#if next !== null}
   <button class="mx-auto btn preset-tonal" disabled={loading} onclick={() => loadMore(next)}>
-    {loading ? "Loading.." : "Load more"}
+    {loading ? "Loading…" : "Load more"}
   </button>
 {/if}

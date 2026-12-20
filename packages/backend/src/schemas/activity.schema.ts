@@ -10,8 +10,11 @@ export type ActivityGroup = z.infer<typeof ActivityGroupSchema>;
 
 const NoDetailsSchema = z.object({});
 
-const ClusterIdsDetailsSchema = z.object({
-  clusters: z.array(ClusterIdSchema).meta({ description: "Clusters the action applied to" }),
+const ClusterIdsSchema = z.array(ClusterIdSchema);
+
+const BulkDetailsSchema = z.object({
+  clusters: ClusterIdsSchema.meta({ description: "Clusters the action applied to" }),
+  failed: ClusterIdsSchema.default([]).meta({ description: "Clusters the action failed on" }),
 });
 
 const ImageDetailsSchema = z.object({
@@ -25,15 +28,27 @@ export const ACTIVITIES = {
   "cluster.stop": { group: "clusters", details: NoDetailsSchema },
   "cluster.restart": { group: "clusters", details: NoDetailsSchema },
   "cluster.remove": { group: "clusters", details: NoDetailsSchema },
-  "clusters.start": { group: "clusters", details: ClusterIdsDetailsSchema },
-  "clusters.stop": { group: "clusters", details: ClusterIdsDetailsSchema },
-  "clusters.restart": { group: "clusters", details: ClusterIdsDetailsSchema },
+  "clusters.start": { group: "clusters", details: BulkDetailsSchema },
+  "clusters.stop": { group: "clusters", details: BulkDetailsSchema },
+  "clusters.restart": { group: "clusters", details: BulkDetailsSchema },
   "clusters.layout": {
     group: "clusters",
     details: z.object({ clusters: z.number().int(), shards: z.number().int() }),
   },
   "clusters.redeploy": { group: "deploys", details: NoDetailsSchema },
   "ci.deploy": { group: "deploys", details: ImageDetailsSchema },
+  "clusters.rollback": {
+    group: "deploys",
+    details: ImageDetailsSchema.extend({
+      cluster: ClusterIdSchema.meta({ description: "Cluster that could not run the image" }),
+    }),
+  },
+  "clusters.recover": {
+    group: "deploys",
+    details: z.object({
+      clusters: ClusterIdsSchema.meta({ description: "Clusters put back on the previous version" }),
+    }),
+  },
   "bot.register": { group: "settings", details: NoDetailsSchema },
   "bot.token": { group: "settings", details: NoDetailsSchema },
   "bot.remove": { group: "settings", details: NoDetailsSchema },
