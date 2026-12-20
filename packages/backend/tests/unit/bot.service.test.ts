@@ -265,10 +265,32 @@ describe("environment", () => {
   it("replaces every variable of the bot", async () => {
     const variables = [{ key: "DATABASE_URL", value: "postgres://bot" }];
     vi.mocked(BotRepository.findFirstId).mockResolvedValue({ id: "bot" });
+    vi.mocked(EnvironmentVariableRepository.findMany).mockResolvedValue([]);
     vi.mocked(EnvironmentVariableRepository.replaceAll).mockResolvedValue(variables);
 
-    expect(await BotService.updateEnvironment({ variables })).toEqual({ variables });
+    expect(await BotService.updateEnvironment({ variables })).toEqual({
+      variables,
+      changes: { added: ["DATABASE_URL"], changed: [], removed: [] },
+    });
     expect(EnvironmentVariableRepository.replaceAll).toHaveBeenCalledWith("bot", variables);
+  });
+
+  it("names the added, changed and removed variables without their values", () => {
+    const changes = BotService.environmentChanges(
+      [
+        { key: "DEBUG", value: "true" },
+        { key: "API_KEY", value: "old-secret" },
+        { key: "PORT", value: "3000" },
+      ],
+      [
+        { key: "API_KEY", value: "new-secret" },
+        { key: "PORT", value: "3000" },
+        { key: "SENTRY_DSN", value: "https://key@sentry.io/1" },
+      ],
+    );
+
+    expect(changes).toEqual({ added: ["SENTRY_DSN"], changed: ["API_KEY"], removed: ["DEBUG"] });
+    expect(JSON.stringify(changes)).not.toMatch(/secret|sentry\.io|3000|true/);
   });
 });
 

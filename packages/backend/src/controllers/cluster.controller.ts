@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 import { streamSSE } from "hono/streaming";
 
+import activity from "#middlewares/activity.middleware";
 import authMiddlewares from "#middlewares/auth.middlware";
 import validator from "#middlewares/validator.middleware";
 import {
@@ -97,10 +98,17 @@ const clusterController = new Hono()
         },
       },
     }),
+    ...activity("clusters.layout"),
     validator("json", UpdateClustersSchema),
     async (c) => {
       const layout = c.req.valid("json");
       const clusters = await ClusterService.updateAll(layout);
+      c.set("activity", {
+        details: {
+          clusters: layout.length,
+          shards: layout.reduce((total, { shardIds }) => total + shardIds.length, 0),
+        },
+      });
 
       return c.json(clusters, 202);
     },
@@ -143,6 +151,7 @@ const clusterController = new Hono()
         },
       },
     }),
+    ...activity("clusters.redeploy"),
     async (c) => {
       const { clusters } = await ClusterService.redeploy();
 
@@ -268,10 +277,15 @@ const clusterController = new Hono()
         },
       },
     }),
+    ...activity(["clusters.start", "clusters.stop", "clusters.restart"]),
     validator("param", ClusterActionParamSchema),
     async (c) => {
       const param = c.req.valid("param");
       const result = await ClusterService.runActionOnAll(param.action);
+      c.set("activity", {
+        action: `clusters.${param.action}`,
+        details: { clusters: result.succeeded },
+      });
 
       return c.json(result, 200);
     },
@@ -339,10 +353,12 @@ const clusterController = new Hono()
         },
       },
     }),
+    ...activity("cluster.remove"),
     validator("param", ClusterIdParamSchema),
     async (c) => {
       const param = c.req.valid("param");
       const cluster = await ClusterService.remove(param.id);
+      c.set("activity", { target: { id: param.id } });
 
       return c.json(cluster, 200);
     },
@@ -588,10 +604,12 @@ const clusterController = new Hono()
         },
       },
     }),
+    ...activity(["cluster.start", "cluster.stop", "cluster.restart"]),
     validator("param", ClusterIdActionParamSchema),
     async (c) => {
       const param = c.req.valid("param");
       const cluster = await ClusterService.runAction(param.id, param.action);
+      c.set("activity", { action: `cluster.${param.action}`, target: { id: param.id } });
 
       return c.json(cluster, 200);
     },

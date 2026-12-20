@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 
+import activity from "#middlewares/activity.middleware";
 import authMiddlewares, { type AuthEnv } from "#middlewares/auth.middlware";
 import validator from "#middlewares/validator.middleware";
 import {
@@ -97,12 +98,14 @@ const authController = new Hono<AuthEnv>()
         },
       },
     }),
+    ...activity("auth.login"),
     validator("json", DiscordLoginSchema),
     async (c) => {
       const data = c.req.valid("json");
-      const token = await AuthService.login(data);
+      const { user, token } = await AuthService.login(data);
+      c.set("user", user);
 
-      return c.json(token);
+      return c.json({ token });
     },
   );
 

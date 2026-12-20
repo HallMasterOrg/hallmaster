@@ -1,0 +1,256 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { Activity } from "#prisma/client";
+import ActivityRepository from "#repositories/activity.repository";
+import { ACTIVITIES, type ActivityAction, type ActivityDetails } from "#schemas/activity.schema";
+import ActivityService from "#services/activity.service";
+
+vi.mock("#repositories/activity.repository", () => ({
+  default: {
+    create: vi.fn(),
+    deleteManyBefore: vi.fn(),
+    findActors: vi.fn(),
+    findMany: vi.fn(),
+  },
+}));
+
+const user = {
+  id: "111111111111111111",
+  username: "a1ex",
+  displayName: "A1ex",
+  avatar: "abc",
+  role: "OWNER" as const,
+  createdAt: new Date("2026-12-01T00:00:00.000Z"),
+};
+
+function row(overrides: Partial<Activity> = {}): Activity {
+  return {
+    id: "00000000-0000-4000-8000-000000000001",
+    at: new Date("2026-12-20T10:00:00.000Z"),
+    actorKind: "USER",
+    actorId: user.id,
+    actorName: "A1ex",
+    actorAvatar: null,
+    action: "auth.login",
+    targetId: null,
+    targetName: null,
+    details: {},
+    ...overrides,
+  };
+}
+
+function summary<A extends ActivityAction>(
+  action: A,
+  details: ActivityDetails<A>,
+  target: { targetId?: string; targetName?: string } = {},
+) {
+  return ActivityService.summarize({
+    action,
+    details,
+    targetId: target.targetId ?? null,
+    targetName: target.targetName ?? null,
+  });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("sentences", () => {
+  it("names the cluster an action applied to", () => {
+    expect(summary("cluster.restart", {}, { targetId: "2" })).toBe("restarted cluster 2");
+    expect(summary("cluster.stop", {}, { targetId: "0" })).toBe("stopped cluster 0");
+  });
+
+  it("counts the clusters of a bulk action", () => {
+    expect(summary("clusters.restart", { clusters: [0, 1, 2] })).toBe("restarted 3 clusters");
+    expect(summary("clusters.start", { clusters: [4] })).toBe("started 1 cluster");
+    expect(summary("clusters.stop", { clusters: [] })).toBe("stopped the clusters, none needed it");
+  });
+
+  it("describes the new layout", () => {
+    expect(summary("clusters.layout", { clusters: 2, shards: 8 })).toBe(
+      "changed the layout to 2 clusters and 8 shards",
+    );
+  });
+
+  it("shows the short image a CI deployed", () => {
+    expect(summary("ci.deploy", { image: "ghcr.io/hallmaster/bot:3f2c1a9" })).toBe(
+      "deployed bot:3f2c1a9",
+    );
+  });
+
+  it("lists the environment changes", () => {
+    expect(
+      summary("bot.environment", { added: ["SENTRY_DSN"], changed: [], removed: ["DEBUG"] }),
+    ).toBe("changed the environment: added SENTRY_DSN, removed DEBUG");
+    expect(summary("bot.environment", { added: [], changed: [], removed: [] })).toBe(
+      "saved the environment without changes",
+    );
+  });
+
+  it("shortens long lists of names", () => {
+    expect(
+      summary("bot.environment", {
+        added: ["A", "B", "C", "D", "E", "F", "G"],
+        changed: ["H"],
+        removed: [],
+      }),
+    ).toBe("changed the environment: added A, B, C, D, E and 2 more, changed H");
+  });
+
+  it("names the member, even once they are gone", () => {
+    expect(summary("user.add", {}, { targetId: "2", targetName: "Bob" })).toBe(
+      "added Bob to the team",
+    );
+    expect(summary("user.remove", {}, { targetId: "222222222222222222" })).toBe(
+      "removed 222222222222222222 from the team",
+    );
+    expect(summary("user.ownership", {}, { targetId: "2", targetName: "Bob" })).toBe(
+      "gave the ownership to Bob",
+    );
+  });
+
+  it("says who a team sync added", () => {
+    expect(summary("user.team-sync", { added: ["Bob", "Eve"] })).toBe(
+      "synced the Discord team: added Bob, Eve",
+    );
+    expect(summary("user.team-sync", { added: [] })).toBe(
+      "synced the Discord team, nobody new to add",
+    );
+  });
+});
+
+describe("recording", () => {
+  it("snapshots the name and avatar of the member", async () => {
+    await ActivityService.record({
+      actor: { kind: "USER", user },
+      action: "cluster.restart",
+      target: { id: 2 },
+    });
+
+    expect(ActivityRepository.create).toHaveBeenCalledWith({
+      actorKind: "USER",
+      actorId: user.id,
+      actorName: "A1ex",
+      actorAvatar: "abc",
+      action: "cluster.restart",
+      targetId: "2",
+      targetName: null,
+      details: {},
+    });
+  });
+
+  it("names the CI and HallMaster", async () => {
+    await ActivityService.record({
+      actor: { kind: "CI" },
+      action: "ci.deploy",
+      details: { image: "bot:1" },
+    });
+    await ActivityService.record({ actor: { kind: "SYSTEM" }, action: "clusters.redeploy" });
+
+    expect(vi.mocked(ActivityRepository.create).mock.calls.map(([data]) => data)).toMatchObject([
+      { actorKind: "CI", actorName: "CI" },
+      { actorKind: "SYSTEM", actorName: "HallMaster" },
+    ]);
+  });
+
+  it("keeps only the declared details, so a secret passed by mistake is dropped", async () => {
+    const details = {
+      image: "registry.example.com/bot:2",
+      password: "registry-password",
+      token: "discord-token",
+    };
+
+    await ActivityService.record({
+      actor: { kind: "USER", user },
+      action: "bot.image",
+      details,
+    });
+
+    const stored = JSON.stringify(vi.mocked(ActivityRepository.create).mock.calls);
+    expect(stored).toContain("registry.example.com/bot:2");
+    expect(stored).not.toContain("registry-password");
+    expect(stored).not.toContain("discord-token");
+  });
+
+  it("declares no detail that could hold a secret", () => {
+    const keys = Object.values(ACTIVITIES).flatMap(({ details }) => Object.keys(details.shape));
+
+    expect(keys.filter((key) => /token|password|secret|value|url/i.test(key))).toEqual([]);
+  });
+});
+
+describe("pages", () => {
+  it("asks one more entry than the limit to know if another page follows", async () => {
+    vi.mocked(ActivityRepository.findMany).mockResolvedValue([
+      row({ id: "00000000-0000-4000-8000-000000000003" }),
+      row({ id: "00000000-0000-4000-8000-000000000002" }),
+      row({ id: "00000000-0000-4000-8000-000000000001" }),
+    ]);
+
+    const page = await ActivityService.getPage({ limit: 2 });
+
+    expect(ActivityRepository.findMany).toHaveBeenCalledWith({
+      where: { actorId: undefined },
+      cursor: undefined,
+      limit: 3,
+    });
+    expect(page.entries.map(({ id }) => id)).toEqual([
+      "00000000-0000-4000-8000-000000000003",
+      "00000000-0000-4000-8000-000000000002",
+    ]);
+    expect(page.nextCursor).toBe("00000000-0000-4000-8000-000000000002");
+  });
+
+  it("filters by member, CI and group", async () => {
+    vi.mocked(ActivityRepository.findMany).mockResolvedValue([]);
+
+    await ActivityService.getPage({ limit: 10, actor: user.id, group: "deploys" });
+    await ActivityService.getPage({ limit: 10, actor: "CI" });
+
+    expect(vi.mocked(ActivityRepository.findMany).mock.calls.map(([query]) => query.where)).toEqual(
+      [
+        { actorId: user.id, action: { in: ["clusters.redeploy", "ci.deploy"] } },
+        { actorKind: "CI" },
+      ],
+    );
+  });
+
+  it("shows the entry as a sentence with its group", async () => {
+    vi.mocked(ActivityRepository.findMany).mockResolvedValue([
+      row({ action: "cluster.restart", targetId: "2", actorAvatar: "abc" }),
+    ]);
+
+    const { entries, nextCursor } = await ActivityService.getPage({ limit: 50 });
+
+    expect(nextCursor).toBeNull();
+    expect(entries).toEqual([
+      {
+        id: "00000000-0000-4000-8000-000000000001",
+        at: "2026-12-20T10:00:00.000Z",
+        actor: {
+          kind: "USER",
+          id: user.id,
+          name: "A1ex",
+          avatarUrl: expect.stringContaining(user.id),
+        },
+        action: "cluster.restart",
+        group: "clusters",
+        target: { id: "2", name: null },
+        details: {},
+        summary: "restarted cluster 2",
+      },
+    ]);
+  });
+});
+
+describe("pruning", () => {
+  it("deletes the entries older than 90 days", async () => {
+    await ActivityService.prune(new Date("2026-12-20T00:00:00.000Z"));
+
+    expect(ActivityRepository.deleteManyBefore).toHaveBeenCalledWith(
+      new Date("2026-09-21T00:00:00.000Z"),
+    );
+  });
+});

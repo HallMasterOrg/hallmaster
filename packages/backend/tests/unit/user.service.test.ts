@@ -206,11 +206,14 @@ describe("add the Discord team", () => {
 });
 
 describe("remove an admin", () => {
-  it("deletes the admin", async () => {
+  it("deletes the admin and returns who it was", async () => {
+    vi.mocked(UserRepository.findById).mockResolvedValue(admin);
     vi.mocked(UserRepository.deleteAdminById).mockResolvedValue(true);
 
-    await UserService.removeAdmin(admin.id);
-
+    expect(await UserService.removeAdmin(admin.id)).toMatchObject({
+      id: admin.id,
+      username: admin.username,
+    });
     expect(UserRepository.deleteAdminById).toHaveBeenCalledWith(admin.id);
   });
 

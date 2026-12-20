@@ -129,3 +129,27 @@ model AlertWebhook {
 
   @@map("alert_webhook")
 }
+
+enum ActivityActorKind {
+  USER
+  CI
+  SYSTEM
+}
+
+model Activity {
+  id          String            @id @default(uuid())
+  at          DateTime          @default(now()) @db.Timestamptz(3)
+  actorKind   ActivityActorKind @map("actor_kind")
+  actorId     String?           @map("actor_id")
+  actorName   String            @map("actor_name")
+  actorAvatar String?           @map("actor_avatar")
+  action      String
+  targetId    String?           @map("target_id")
+  targetName  String?           @map("target_name")
+  details     Json              @default("{}")
+
+  @@index([at, id])
+  @@index([actorId, at])
+  @@index([action, at])
+  @@map("activity")
+}

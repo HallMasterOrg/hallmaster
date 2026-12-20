@@ -2,7 +2,7 @@ import { sign } from "hono/jwt";
 
 import { ForbiddenException } from "#exceptions/http-exceptions";
 import env from "#lib/env";
-import type { Prisma } from "#prisma/client";
+import type { Prisma, User } from "#prisma/client";
 import UserRepository from "#repositories/user.repository";
 import type {
   DiscordAuthorization,
@@ -40,7 +40,10 @@ export class AuthService {
     return { url: DiscordService.authorizationUrl(redirectUri, state) };
   }
 
-  public static async login({ code, redirectUri }: DiscordLogin): Promise<UserTokenResponse> {
+  public static async login({
+    code,
+    redirectUri,
+  }: DiscordLogin): Promise<{ user: User; token: UserTokenResponse["token"] }> {
     const accessToken = await DiscordService.getAccessToken(code, redirectUri);
     const { id, username, global_name, avatar } = await DiscordService.getUser(accessToken);
     const profile = { id, username, displayName: global_name, avatar };
@@ -50,6 +53,6 @@ export class AuthService {
         ? await this.register(profile)
         : await UserRepository.update(profile);
 
-    return { token: await this.sign(user.id) };
+    return { user, token: await this.sign(user.id) };
   }
 }

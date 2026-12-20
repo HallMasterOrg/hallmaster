@@ -90,11 +90,12 @@ export default class UserService {
     return created.map((user) => this.toUser(user));
   }
 
-  public static async removeAdmin(id: UserId) {
-    if (await UserRepository.deleteAdminById(id)) return;
+  public static async removeAdmin(id: UserId): Promise<User> {
+    const user = await this.findById(id);
+    if (!(await UserRepository.deleteAdminById(id)))
+      throw new BadRequestException({ message: "The owner cannot be removed" });
 
-    await this.findById(id);
-    throw new BadRequestException({ message: "The owner cannot be removed" });
+    return this.toUser(user);
   }
 
   public static async transferOwnership(owner: UserRow, id: UserId): Promise<User[]> {

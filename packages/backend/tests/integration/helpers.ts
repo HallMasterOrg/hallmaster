@@ -74,7 +74,7 @@ export async function removeContainerOutsideHallMaster(clusterId: number) {
 
 export async function resetState() {
   await settled();
-  await prisma.$executeRawUnsafe('TRUNCATE "User", "bot" CASCADE');
+  await prisma.$executeRawUnsafe('TRUNCATE "User", "bot", "activity" CASCADE');
 
   const leftovers = await containers.list({ all: true, filters: { name: [`${BOT_ID}-`] } });
   for (const container of leftovers) {

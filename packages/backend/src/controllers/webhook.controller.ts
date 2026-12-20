@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 
+import activity from "#middlewares/activity.middleware";
 import validator from "#middlewares/validator.middleware";
 import webhookMiddlewares from "#middlewares/webhook.middleware";
 import { ApiErrorSchema } from "#schemas/error.schema";
@@ -70,9 +71,11 @@ const webhookController = new Hono()
         },
       },
     }),
+    ...activity("ci.deploy", { actor: "CI" }),
     validator("json", DeployWebhookSchema),
     async (c) => {
       const deployment = await DeploymentService.deploy(c.req.valid("json"));
+      c.set("activity", { details: { image: deployment.image } });
 
       return c.json(deployment, 202);
     },

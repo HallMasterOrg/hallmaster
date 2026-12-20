@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 
+import activity from "#middlewares/activity.middleware";
 import authMiddlewares from "#middlewares/auth.middlware";
 import validator from "#middlewares/validator.middleware";
 import {
@@ -60,6 +61,7 @@ const botController = new Hono()
         },
       },
     }),
+    ...activity("bot.register"),
     validator("json", CreateBotSchema),
     async (c) => {
       const data = c.req.valid("json");
@@ -129,6 +131,7 @@ const botController = new Hono()
         },
       },
     }),
+    ...activity("bot.token"),
     validator("json", CreateBotSchema),
     async (c) => {
       const data = c.req.valid("json");
@@ -160,6 +163,7 @@ const botController = new Hono()
         },
       },
     }),
+    ...activity("bot.remove"),
     async (c) => {
       const bot = await BotService.delete();
 
@@ -328,10 +332,12 @@ const botController = new Hono()
         },
       },
     }),
+    ...activity("bot.image"),
     validator("json", ContainerImageSchema),
     async (c) => {
       const data = c.req.valid("json");
       const containerImage = await BotService.createContainerImage(data);
+      c.set("activity", { details: { image: containerImage.url } });
 
       return c.json(containerImage, 201);
     },
@@ -368,10 +374,12 @@ const botController = new Hono()
         },
       },
     }),
+    ...activity("bot.image"),
     validator("json", ContainerImageSchema),
     async (c) => {
       const data = c.req.valid("json");
       const containerImage = await BotService.updateContainerImage(data);
+      c.set("activity", { details: { image: containerImage.url } });
 
       return c.json(containerImage, 200);
     },
@@ -441,10 +449,12 @@ const botController = new Hono()
         },
       },
     }),
+    ...activity("bot.environment"),
     validator("json", EnvironmentSchema),
     async (c) => {
       const body = c.req.valid("json");
-      const environment = await BotService.updateEnvironment(body);
+      const { changes, ...environment } = await BotService.updateEnvironment(body);
+      c.set("activity", { details: changes });
 
       return c.json(environment, 200);
     },
@@ -502,6 +512,7 @@ const botController = new Hono()
         },
       },
     }),
+    ...activity("webhook.token"),
     async (c) => {
       const token = await BotService.regenerateWebhookToken();
 

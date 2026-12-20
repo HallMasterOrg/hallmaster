@@ -8,6 +8,7 @@
     ChartAreaIcon,
     ChevronRightIcon,
     ContainerIcon,
+    HistoryIcon,
     LayoutDashboardIcon,
     SettingsIcon,
     Users,
@@ -29,6 +30,7 @@
       { label: "Layout", icon: LayoutDashboardIcon, path: "/layout" },
       { label: "Team", icon: Users, path: "/team" },
       { label: "Settings", icon: SettingsIcon, path: "/settings" },
+      { label: "Activity", icon: HistoryIcon, path: "/activity" },
     ],
   };
 </script>

@@ -9,6 +9,7 @@ import {
 import BotRepository from "#repositories/bot.repository";
 import ContainerImageRepository from "#repositories/container-image.repository";
 import EnvironmentVariableRepository from "#repositories/environment-variable.repository";
+import type { ActivityDetails } from "#schemas/activity.schema";
 import type {
   Bot,
   ContainerImage,
@@ -16,7 +17,7 @@ import type {
   WebhookStatus,
   WebhookToken,
 } from "#schemas/bot.schema";
-import type { Environment } from "#schemas/environment.schema";
+import type { Environment, EnvironmentVariables } from "#schemas/environment.schema";
 
 import ClusterOperationService from "./cluster-operation.service";
 import ClusterService from "./cluster.service";
@@ -121,11 +122,32 @@ export default class BotService {
     return { variables: await EnvironmentVariableRepository.findMany() };
   }
 
-  public static async updateEnvironment({ variables }: Environment): Promise<Environment> {
+  public static environmentChanges(
+    before: EnvironmentVariables,
+    after: EnvironmentVariables,
+  ): ActivityDetails<"bot.environment"> {
+    const previous = new Map(before.map(({ key, value }) => [key, value]));
+    const kept = new Set(after.map(({ key }) => key));
+
+    return {
+      added: after.filter(({ key }) => !previous.has(key)).map(({ key }) => key),
+      changed: after
+        .filter(({ key, value }) => previous.has(key) && previous.get(key) !== value)
+        .map(({ key }) => key),
+      removed: before.filter(({ key }) => !kept.has(key)).map(({ key }) => key),
+    };
+  }
+
+  public static async updateEnvironment({
+    variables,
+  }: Environment): Promise<Environment & { changes: ActivityDetails<"bot.environment"> }> {
     const bot = await BotRepository.findFirstId();
     if (bot === null) throw new NotFoundException({ message: "Bot not found" });
 
-    return { variables: await EnvironmentVariableRepository.replaceAll(bot.id, variables) };
+    const previous = await EnvironmentVariableRepository.findMany();
+    const updated = await EnvironmentVariableRepository.replaceAll(bot.id, variables);
+
+    return { variables: updated, changes: this.environmentChanges(previous, updated) };
   }
 
   public static async createContainerImage({
