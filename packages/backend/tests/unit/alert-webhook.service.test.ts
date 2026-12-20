@@ -103,7 +103,7 @@ describe("settings", () => {
       webhookId: null,
       enabled: false,
       content: "",
-      kinds: ["STOPPED", "CRASH_LOOP", "OOM_KILLED", "DEPLOY_FAILED"],
+      kinds: ["STOPPED", "CRASH_LOOP", "OOM_KILLED", "DEPLOY_FAILED", "MORE_SHARDS_RECOMMENDED"],
       notifyResolved: false,
       lastDeliveredAt: null,
       lastError: null,
@@ -305,6 +305,32 @@ describe("notifications", () => {
       title: "Cluster 02 failed to deploy",
       color: 0xef4444,
     });
+  });
+
+  it("posts the alerts about the whole bot as a warning about the bot", async () => {
+    givenWebhook(saved({ kinds: ["MORE_SHARDS_RECOMMENDED"], notifyResolved: true }));
+    deliveries({ status: "SENT" }, { status: "SENT" });
+    const shards = alert({
+      clusterId: null,
+      kind: "MORE_SHARDS_RECOMMENDED",
+      message: "Discord recommends 4 shards, the bot runs 2",
+    });
+
+    AlertWebhookService.alertRaised("bot", shards);
+    AlertWebhookService.alertResolved("bot", {
+      ...shards,
+      resolvedAt: new Date("2026-11-23T10:30:00Z"),
+    });
+    await AlertWebhookService.idle();
+
+    expect(sentMessages().map(({ embeds }) => embeds[0])).toEqual([
+      expect.objectContaining({
+        title: "Discord recommends more shards",
+        description: "Discord recommends 4 shards, the bot runs 2",
+        color: 0xf59e0b,
+      }),
+      expect.objectContaining({ title: "Bot: more shards alert resolved" }),
+    ]);
   });
 
   it.each([

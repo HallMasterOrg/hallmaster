@@ -69,6 +69,15 @@ async function webhookMessages() {
   return (await response.json()) as WebhookMessage[];
 }
 
+async function recommendShards(shards: number) {
+  const response = await fetch(`${inject("discordURL")}/test/recommended-shards`, {
+    method: "PUT",
+    body: JSON.stringify({ shards }),
+  });
+
+  expect(response.ok).toBe(true);
+}
+
 const titles = async () => (await webhookMessages()).map(({ embeds }) => embeds[0].title);
 
 function containerEnvironment(clusterId: number) {
@@ -395,6 +404,46 @@ describe("redeploy", () => {
     await visible(clusterRow(page, 0).getByText("running", { exact: true }));
     await visible(clusterRow(page, 1).getByText("running", { exact: true }));
     expect(await page.getByText("outdated").count()).toBe(0);
+  });
+});
+
+describe("shard recommendation", () => {
+  const warning = "Discord recommends 4 shards, the bot runs 3";
+
+  it("warns when Discord recommends more shards than the bot runs", async () => {
+    await recommendShards(4);
+    await page.goto("/settings");
+    await page.getByRole("textbox", { name: "Bot token" }).fill(BOT_TOKEN);
+    await page.getByRole("button", { name: "Save the bot token" }).click();
+    await visible(page.getByText("Token saved"));
+
+    await page.goto("/layout");
+    await visible(page.getByText(warning));
+
+    await page.goto("/alerts");
+    await visible(page.getByRole("region", { name: "Active" }).getByText(warning));
+    await expect.poll(titles, { timeout: 10_000 }).toContain("Discord recommends more shards");
+  });
+
+  it("proposes the recommended shards over the same clusters and resolves the alert once saved", async () => {
+    await page.goto("/layout");
+    await page.getByRole("button", { name: "Use 4 shards" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Confirm action" }).click();
+    await visible(page.getByText("Successfully applied layout"));
+    await visible(page.getByText("Discord recommends 4 shards for this bot"));
+
+    await page.goto("/alerts");
+    await visible(page.getByRole("region", { name: "History" }).getByText(warning));
+    expect(await page.getByRole("region", { name: "Active" }).getByText(warning).count()).toBe(0);
+
+    await page.goto("/clusters");
+    await visible(clusterRow(page, 0).getByText("running", { exact: true }));
+    await visible(clusterRow(page, 1).getByText("running", { exact: true }));
+    expect(containerEnvironment(0)).toEqual(
+      expect.arrayContaining(["TOTAL_SHARDS=4", "SHARD_ID_LIST=0,1"]),
+    );
+    expect(containerEnvironment(1)).toContain("SHARD_ID_LIST=2,3");
   });
 });
 
