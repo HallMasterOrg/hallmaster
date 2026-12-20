@@ -38,7 +38,7 @@ type Deployment = {
   environment: EnvironmentVariables;
 };
 
-export type RolloutOutcome = { failure: string | null };
+export type RolloutOutcome = { failure: null } | { failure: string; restored: boolean };
 
 const DEPLOYMENT_LABEL = "dev.hallmaster.deployment";
 const PREVIOUS_SUFFIX = "-previous";
@@ -610,12 +610,17 @@ export default class ClusterService {
   }
 
   private static async rollBack(clusters: DeployedCluster[], botId: Bot["id"]) {
+    let restored = true;
+
     for (const cluster of clusters.toReversed()) {
       this.pendingStatuses.set(cluster.id, "UPDATING");
       await this.restore(cluster, botId).catch((error: unknown) => {
+        restored = false;
         console.error(`Could not roll cluster ${cluster.id} back`, error);
       });
     }
+
+    return restored;
   }
 
   private static async rollOut(
@@ -638,18 +643,22 @@ export default class ClusterService {
         }
         this.pendingStatuses.delete(cluster.id);
       } catch (error) {
-        await this.rollBack(replaced, deployment.bot.id);
+        const restored = await this.rollBack(replaced, deployment.bot.id);
 
         const reason = this.reason(error);
+        const aftermath = restored
+          ? "Every cluster went back to the previous version"
+          : "Some clusters could not go back to the previous version";
         await this.alert(
           AlertService.deploymentFailed(
             cluster.id,
-            `Could not run ${image}: ${reason}. Every cluster went back to the previous version`,
+            `Could not run ${image}: ${reason}. ${aftermath}`,
           ),
         );
 
         return {
-          failure: `Cluster ${cluster.id} could not run ${image}, ${reason}. Every cluster went back to the previous version`,
+          failure: `Cluster ${cluster.id} could not run ${image}, ${reason}. ${aftermath}`,
+          restored,
         };
       }
     }
@@ -664,7 +673,7 @@ export default class ClusterService {
   }
 
   public static async redeploy(tag?: ContainerImage["tag"]) {
-    const { finished } = await ClusterOperationService.startOnLayout(
+    const { prepared, finished } = await ClusterOperationService.startOnLayout(
       async () => {
         const deployment = await this.loadDeployment(tag);
         const clusters = await ClusterRepository.findManyWithContainerId();
@@ -684,7 +693,18 @@ export default class ClusterService {
       },
     );
 
-    return { clusters: await this.getAll(), finished };
+    const { bot, containerImage } = prepared.deployment;
+
+    return {
+      clusters: await this.getAll(),
+      deployed: {
+        botId: bot.id,
+        serverName: containerImage.serverName,
+        image: containerImage.image,
+        tag: containerImage.tag,
+      },
+      finished,
+    };
   }
 
   public static async recover() {

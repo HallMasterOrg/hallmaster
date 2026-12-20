@@ -19,6 +19,7 @@ HallMaster is an open-source platform designed to centralize the orchestration a
 - Checks every 6 hours how many shards Discord recommends for the bot. When it is more than the bot runs, it raises an alert, warns on the Layout page and offers a layout with the recommended shards spread evenly over the current clusters ("Use N shards"), which you review and save yourself.
 - Starts and redeploys the clusters one by one, each once the previous one is ready, and brings every cluster back to the previous version when a redeploy fails (see [Deployments](#deployments)).
 - Deploys a new tag of the bot image when your CI calls a webhook (see [Deploy from your CI](#deploy-from-your-ci)).
+- Keeps the history of the last 100 deployments, and rolls back to the tag of an earlier one by hand or automatically (see [History and rollback](#history-and-rollback)).
 - Lets you set the healthcheck of the clusters and how long a deployment waits for them from the settings, without rebuilding the image.
 
 ## What it does not do
@@ -163,6 +164,20 @@ Either way, the cluster gets a "deploy failed" alert with the reason. Each deplo
 
 While a deployment runs, the clusters show as updating and the other actions on them answer `409 Conflict`. If the backend stops in the middle of a redeploy, it brings the clusters back to their previous containers when it starts again.
 
+### History and rollback
+
+The Deployments page, under Administration, lists the last 100 deployments to the clusters: the CI webhook, the Redeploy clusters button, and the rollbacks. Each one shows its tag, its status, who started it, when, how long it took and why it failed. The last successful one is marked live: a failed deployment brings the clusters back to it. The live deployment is never pruned from the history.
+
+Roll back to an earlier successful deployment with its Roll back button. HallMaster redeploys its tag one cluster at a time, pulling it with the saved credentials when it is not on the machine anymore, and saves the tag once every cluster runs it. A rollback is refused when:
+
+- the deployment did not succeed, or ran another registry or image than the saved one;
+- the deployment is live, or has the tag of the live one. A tag such as `latest` can be pushed again, so going back to it would keep the current image. Deploy immutable tags, such as the commit hash, to be able to roll back;
+- another operation is running on the clusters.
+
+The tag is rolled back to as it is in the registry now: if it was pushed again since, the rollback runs the new image.
+
+"Roll back automatically when a deploy fails", off by default, is set at the top of the page. A failed deployment already brings every cluster back to its previous container. When one of them cannot go back, HallMaster redeploys the last successful deployment of the saved image. If that one fails too, it stops there and the "deploy failed" alert stays.
+
 ## Deploy from your CI
 
 Once your CI has pushed a new tag of the bot image, it can ask HallMaster to deploy it. HallMaster pulls the tag of the image registered in the dashboard, with the saved credentials, then redeploys every cluster with it (stopped clusters stay stopped). Once every cluster runs it, the tag becomes the saved one. The webhook cannot change the registry, the image or the credentials, so a leaked token cannot run another image with your Discord token.
@@ -194,7 +209,7 @@ done
 | `409` | The bot is not set up in the dashboard yet, or another operation is running on the clusters. |
 | `424` | Docker could not pull the tag, or the registry refused the saved credentials. |
 
-`GET /api/webhooks/deployments/{id}` gives its `status`: `RUNNING`, `SUCCEEDED` or `FAILED` with a `message`. HallMaster keeps the last 20 deployments in memory.
+`GET /api/webhooks/deployments/{id}` gives its `status`: `RUNNING`, `SUCCEEDED` or `FAILED` with a `message`. The id stays valid after a restart of the backend, as long as the deployment is among the last 100. A deployment the restart interrupted ends as `FAILED` with "Interrupted by a restart", and the clusters go back to their previous containers.
 
 ### Try it locally
 

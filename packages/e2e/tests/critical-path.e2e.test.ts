@@ -11,6 +11,7 @@ import {
   OWNER,
   READ_ONLY_TEAMMATE,
   RECOMMENDED_SHARDS,
+  REGISTRY,
   STRANGER,
   WEBHOOK_URL,
   TEAMMATE,
@@ -79,6 +80,43 @@ async function recommendShards(shards: number) {
 }
 
 const titles = async () => (await webhookMessages()).map(({ embeds }) => embeds[0].title);
+
+function docker(...args: string[]) {
+  return execFileSync("docker", args).toString().trim();
+}
+
+function containerImage(clusterId: number) {
+  return docker("inspect", "--format", "{{.Config.Image}}", `${BOT_ID}-${clusterId}`);
+}
+
+function pushBotImage(tag: string) {
+  docker("tag", CONTAINER_IMAGE, `${REGISTRY.address}/bot:${tag}`);
+  docker("push", "--quiet", `${REGISTRY.address}/bot:${tag}`);
+}
+
+async function deployFromCI(token: string, tag: string) {
+  const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+  const started = await fetch(`${inject("apiURL")}/api/webhooks/deploy`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ tag }),
+  });
+  expect(started.status).toBe(202);
+  const { id } = (await started.json()) as { id: string };
+
+  await expect
+    .poll(
+      async () => {
+        const response = await fetch(`${inject("apiURL")}/api/webhooks/deployments/${id}`, {
+          headers,
+        });
+
+        return ((await response.json()) as { status: string }).status;
+      },
+      { timeout: 30_000, interval: 500 },
+    )
+    .toBe("SUCCEEDED");
+}
 
 function containerEnvironment(clusterId: number) {
   const output = execFileSync("docker", [
@@ -532,6 +570,75 @@ describe("deploy webhook", () => {
     await page.reload();
     await visible(page.getByRole("button", { name: "Regenerate webhook token" }));
     expect(await token.count()).toBe(0);
+  });
+});
+
+describe("deployments", () => {
+  let webhookToken: string;
+
+  beforeAll(() => {
+    execFileSync("docker", ["rm", "--force", REGISTRY.name], { stdio: "ignore" });
+    docker(
+      "run",
+      "--detach",
+      "--name",
+      REGISTRY.name,
+      "--publish",
+      `${REGISTRY.address.split(":")[1]}:5000`,
+      "registry:2",
+    );
+    pushBotImage("v1");
+    pushBotImage("v2");
+  });
+
+  afterAll(() => {
+    execFileSync("docker", ["rm", "--force", REGISTRY.name], { stdio: "ignore" });
+  });
+
+  it("switches to the image pushed by the CI", async () => {
+    await page.goto("/settings");
+    await page.getByLabel("Container image url").fill(`${REGISTRY.address}/bot:v1`);
+    await page.getByRole("button", { name: "Save the image" }).click();
+    await visible(page.getByText("Image saved"));
+
+    await page.getByRole("button", { name: "Regenerate webhook token" }).click();
+    await page.getByRole("button", { name: "Confirm action" }).click();
+    const token = page.getByLabel("Deploy webhook token");
+    await expect.poll(() => token.inputValue(), { timeout: 5_000 }).toMatch(/^[\w-]{43}$/);
+    webhookToken = await token.inputValue();
+  });
+
+  it("lists the tags deployed by the CI, the last one live", async () => {
+    await deployFromCI(webhookToken, "v1");
+    await deployFromCI(webhookToken, "v2");
+    expect(containerImage(0)).toBe(`${REGISTRY.address}/bot:v2`);
+
+    await page.goto("/deployments");
+    const rows = page.getByRole("region", { name: "History" }).getByRole("listitem");
+    await visible(rows.first().getByText("v2", { exact: true }));
+    await visible(rows.first().getByText("live", { exact: true }));
+    await visible(rows.nth(1).getByText("v1", { exact: true }));
+    await visible(rows.nth(1).getByText("CI", { exact: true }));
+    expect(await rows.first().getByRole("button", { name: "Roll back" }).count()).toBe(0);
+  });
+
+  it("rolls back to the first tag and shows it live again", async () => {
+    const rows = page.getByRole("region", { name: "History" }).getByRole("listitem");
+    await rows.nth(1).getByRole("button", { name: "Roll back" }).click();
+    await rows.nth(1).getByRole("button", { name: "Confirm action" }).click();
+    await visible(page.getByText("Rolling back to v1"));
+
+    await visible(rows.first().getByText(`Rolled back by ${OWNER.global_name}`));
+    await visible(rows.first().getByText("succeeded", { exact: true }));
+    await visible(rows.first().getByText("live", { exact: true }));
+    await visible(rows.first().getByText("v1", { exact: true }));
+    expect(containerImage(0)).toBe(`${REGISTRY.address}/bot:v1`);
+    expect(containerImage(1)).toBe(`${REGISTRY.address}/bot:v1`);
+
+    await page.goto("/settings");
+    await expect
+      .poll(() => page.getByLabel("Container image url").inputValue())
+      .toBe(`${REGISTRY.address}/bot:v1`);
   });
 });
 

@@ -202,7 +202,7 @@ export default class DockerService {
       return;
     }
 
-    await this.call(this.pull(image));
+    await this.pullImage(image);
   }
 
   public static async pullImage(image: RegistryImage) {
