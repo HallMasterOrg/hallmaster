@@ -11,8 +11,13 @@ export const getStatusPageSettings = query(async () =>
   }),
 );
 
-export const updateStatusPage = form(UpdateStatusPageSchema, async (json) => {
-  getStatusPageSettings().set(await unwrap(api()["status-page"].$put({ json }), loginRequired));
-});
+export const updateStatusPage = form(
+  UpdateStatusPageSchema.partial({ enabled: true }),
+  async ({ enabled = false, ...json }) => {
+    getStatusPageSettings().set(
+      await unwrap(api()["status-page"].$put({ json: { ...json, enabled } }), loginRequired),
+    );
+  },
+);
 
 export const getPublicStatus = query(async () => unwrap(api().public.status.$get()));

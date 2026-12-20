@@ -1,7 +1,13 @@
 <script lang="ts">
   import { page } from "$app/state";
   import type { PublicCluster, PublicStatus } from "@hallmaster/backend/schemas";
-  import { CircleAlertIcon, CircleCheckIcon, TriangleAlertIcon, WrenchIcon } from "@lucide/svelte";
+  import {
+    CircleAlertIcon,
+    CircleCheckIcon,
+    CircleDashedIcon,
+    TriangleAlertIcon,
+    WrenchIcon,
+  } from "@lucide/svelte";
   import { onMount } from "svelte";
 
   import { getPublicStatus } from "#lib/remotes/status.remote.ts";
@@ -35,7 +41,7 @@
     warn: TriangleAlertIcon,
     down: CircleAlertIcon,
     info: WrenchIcon,
-    none: CircleAlertIcon,
+    none: CircleDashedIcon,
   };
   const BannerIcon = $derived(icons[banner.tone]);
 
@@ -56,6 +62,8 @@
         return "Major outage";
       case "MAINTENANCE":
         return `Maintenance on ${of(count("MAINTENANCE"))}`;
+      case "UNKNOWN":
+        return "No clusters deployed yet";
     }
   }
 

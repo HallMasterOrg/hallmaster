@@ -82,8 +82,11 @@ describe("status page settings", () => {
     expect(await call("/status-page", { token })).toEqual(saved);
   });
 
-  it("refuses a name that is too long", async () => {
-    const response = await saveSettings({ enabled: true, name: "a".repeat(65) });
+  it.each([
+    ["a name that is too long", { enabled: true, name: "a".repeat(65) }],
+    ["settings that do not say whether the page is on", { name: "Hall Bot" }],
+  ])("refuses %s", async (_, body) => {
+    const response = await saveSettings(body);
 
     expect(response.status).toBe(400);
   });

@@ -6,7 +6,7 @@ import BotRepository from "#repositories/bot.repository";
 import ClusterRepository from "#repositories/cluster.repository";
 import StatusPageRepository from "#repositories/status-page.repository";
 import type { BotDiscordProfile } from "#schemas/bot.schema";
-import type { ClusterStatus } from "#schemas/cluster.schema";
+import type { Cluster } from "#schemas/cluster.schema";
 import {
   PublicIncidentKindSchema,
   PublicStatusSchema,
@@ -27,6 +27,8 @@ import DiscordService from "./discord.service";
 type AlertOutline = Pick<AlertRow, "clusterId" | "kind" | "shardIds" | "startedAt" | "resolvedAt">;
 type IncidentAlert = AlertOutline & { kind: PublicIncidentKind };
 type ClusterHistory = Pick<ClusterRow, "shardIds" | "createdAt" | "stoppedAt">;
+type ObservedCluster = Pick<Cluster, "status"> &
+  Pick<ClusterRow, "desiredStatus"> & { running: boolean };
 type Interval = { start: number; end: number };
 type Span = {
   key: string;
@@ -40,6 +42,7 @@ type CachedProfile = { token: string; until: number; profile: BotDiscordProfile 
 const DAY = 86_400_000;
 const HISTORY_DAYS = 90;
 const CACHE_TTL = 30_000;
+const FAILURE_TTL = 5_000;
 const PROFILE_TTL = 60 * 60_000;
 const PROFILE_RETRY = 5 * 60_000;
 
@@ -65,7 +68,7 @@ function verb(one: boolean, ongoing: boolean) {
 const DEFAULT_SETTINGS: StatusPageSettings = { enabled: false, name: null, description: null };
 
 export default class StatusPageService {
-  private static cache: { at: number; status: Promise<PublicStatus | null> } | null = null;
+  private static cache: { until: number; status: Promise<PublicStatus | null> } | null = null;
   private static cachedProfile: CachedProfile | null = null;
 
   private static async botId() {
@@ -95,12 +98,13 @@ export default class StatusPageService {
   }
 
   public static async getPublic(now = Date.now()): Promise<PublicStatus> {
-    if (this.cache === null || now - this.cache.at >= CACHE_TTL) {
+    if (this.cache === null || now >= this.cache.until) {
+      const started = Date.now();
       const status = this.build(new Date(now));
-      const cache = { at: now, status };
+      const cache = { until: now + CACHE_TTL, status };
       this.cache = cache;
       void status.catch(() => {
-        if (this.cache === cache) this.cache = null;
+        cache.until = Math.min(cache.until, now + Date.now() - started + FAILURE_TTL);
       });
     }
 
@@ -134,7 +138,7 @@ export default class StatusPageService {
     if (!settings?.enabled) return null;
 
     const [clusters, histories, alerts, profile, discord] = await Promise.all([
-      ClusterService.getAll(),
+      ClusterService.getAllObserved(),
       ClusterRepository.findMany(),
       AlertRepository.findManyOutline(bot.id, new Date(this.historyStart(now.getTime()))),
       this.profile(bot.token),
@@ -145,12 +149,16 @@ export default class StatusPageService {
     );
 
     const publicClusters = clusters.map((cluster) => {
-      const stoppedAt = histories.find(({ id }) => id === cluster.id)?.stoppedAt ?? null;
+      const history = histories.find(({ id }) => id === cluster.id);
+      const stoppedAt = history?.stoppedAt ?? null;
       const open = outlines.filter(
         ({ clusterId, kind, resolvedAt }) =>
           clusterId === cluster.id && resolvedAt === null && OUTAGES.has(kind),
       );
-      const state = this.clusterState(cluster.status, open);
+      const state = this.clusterState(
+        { ...cluster, desiredStatus: history?.desiredStatus ?? "RUNNING" },
+        open,
+      );
       const since = state === "MAINTENANCE" ? stoppedAt : (open.at(0)?.startedAt ?? null);
 
       return {
@@ -295,17 +303,26 @@ export default class StatusPageService {
       .toSorted((a, b) => b.startedAt.localeCompare(a.startedAt));
   }
 
-  public static clusterState(status: ClusterStatus, alerts: IncidentAlert[]): PublicClusterState {
+  public static clusterState(
+    { status, desiredStatus, running }: ObservedCluster,
+    alerts: IncidentAlert[],
+  ): PublicClusterState {
+    const failing = alerts.some(({ kind, resolvedAt }) => resolvedAt === null && OUTAGES.has(kind));
+
     switch (status) {
       case "STOPPED":
         return "MAINTENANCE";
       case "ERROR":
         return "OUTAGE";
       case "RUNNING":
-        return alerts.some(({ kind, resolvedAt }) => resolvedAt === null && OUTAGES.has(kind))
-          ? "DEGRADED"
-          : "OPERATIONAL";
-      default:
+        return failing ? "DEGRADED" : "OPERATIONAL";
+      case "WAITING":
+        if (desiredStatus === "STOPPED") return "MAINTENANCE";
+        if (running) return failing ? "DEGRADED" : "OPERATIONAL";
+
+        return "DEGRADED";
+      case "STARTING":
+      case "UPDATING":
         return "DEGRADED";
     }
   }
@@ -314,9 +331,8 @@ export default class StatusPageService {
     const watched = states.filter((state) => state !== "MAINTENANCE");
     const down = watched.filter((state) => state === "OUTAGE").length;
 
-    if (states.length === 0 || (watched.length > 0 && down === watched.length)) {
-      return "MAJOR_OUTAGE";
-    }
+    if (states.length === 0) return "UNKNOWN";
+    if (watched.length > 0 && down === watched.length) return "MAJOR_OUTAGE";
     if (down > 0) return "PARTIAL_OUTAGE";
     if (watched.includes("DEGRADED")) return "DEGRADED";
     if (watched.length < states.length) return "MAINTENANCE";

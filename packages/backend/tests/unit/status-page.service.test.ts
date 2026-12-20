@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FailedDependancyException } from "#exceptions/http-exceptions";
-import type { AlertKind } from "#prisma/client";
+import type { AlertKind, ClusterDesiredStatus } from "#prisma/client";
 import AlertRepository from "#repositories/alert.repository";
 import BotRepository from "#repositories/bot.repository";
 import ClusterRepository from "#repositories/cluster.repository";
@@ -21,7 +21,7 @@ vi.mock("#repositories/cluster.repository", () => ({ default: { findMany: vi.fn(
 vi.mock("#repositories/status-page.repository", () => ({
   default: { find: vi.fn(), upsert: vi.fn() },
 }));
-vi.mock("#services/cluster.service", () => ({ default: { getAll: vi.fn() } }));
+vi.mock("#services/cluster.service", () => ({ default: { getAllObserved: vi.fn() } }));
 vi.mock("#services/discord.service", () => ({ default: { getBotProfile: vi.fn() } }));
 vi.mock("#services/discord-status.service", () => ({
   default: { getPlatformStatus: vi.fn() },
@@ -86,9 +86,9 @@ function givenBot(enabled = true) {
     name: null,
     description: null,
   });
-  vi.mocked(ClusterService.getAll).mockResolvedValue([
-    { id: 0, shardIds: [0, 1], status: "RUNNING" },
-    { id: 1, shardIds: [2, 3], status: "ERROR" },
+  vi.mocked(ClusterService.getAllObserved).mockResolvedValue([
+    { id: 0, shardIds: [0, 1], status: "RUNNING", running: true },
+    { id: 1, shardIds: [2, 3], status: "ERROR", running: false },
   ]);
   vi.mocked(ClusterRepository.findMany).mockResolvedValue([
     { id: 0, desiredStatus: "RUNNING", ...history([0, 1]) },
@@ -315,14 +315,34 @@ describe("cluster state", () => {
     ["RUNNING", ["DEPLOY_FAILED"], "OPERATIONAL"],
     ["STARTING", [], "DEGRADED"],
     ["UPDATING", [], "DEGRADED"],
-    ["WAITING", [], "DEGRADED"],
     ["ERROR", [], "OUTAGE"],
     ["STOPPED", [], "MAINTENANCE"],
   ])("is %s with the %j alerts open: %s", (status, kinds, state) => {
     const alerts = kinds.map((kind) => alert(kind, "20T10:00:00", null));
 
-    expect(StatusPageService.clusterState(status, alerts)).toBe(state);
+    expect(
+      StatusPageService.clusterState(
+        { status, desiredStatus: "RUNNING", running: status === "RUNNING" },
+        alerts,
+      ),
+    ).toBe(state);
   });
+
+  it.each<[ClusterDesiredStatus, boolean, Kind[], string]>([
+    ["RUNNING", true, [], "OPERATIONAL"],
+    ["RUNNING", true, ["CRASH_LOOP"], "DEGRADED"],
+    ["RUNNING", false, [], "DEGRADED"],
+    ["STOPPED", false, [], "MAINTENANCE"],
+  ])(
+    "follows the container while it waits for a deployment: wanted %s, running %s, %j open: %s",
+    (desiredStatus, running, kinds, state) => {
+      const alerts = kinds.map((kind) => alert(kind, "20T10:00:00", null));
+
+      expect(
+        StatusPageService.clusterState({ status: "WAITING", desiredStatus, running }, alerts),
+      ).toBe(state);
+    },
+  );
 });
 
 describe("overall state", () => {
@@ -334,7 +354,7 @@ describe("overall state", () => {
     [["OUTAGE", "MAINTENANCE"], "MAJOR_OUTAGE"],
     [["OPERATIONAL", "MAINTENANCE"], "MAINTENANCE"],
     [["MAINTENANCE", "MAINTENANCE"], "MAINTENANCE"],
-    [[], "MAJOR_OUTAGE"],
+    [[], "UNKNOWN"],
   ] as const)("is %j: %s", (states, state) => {
     expect(StatusPageService.state([...states])).toBe(state);
   });
@@ -391,9 +411,9 @@ describe("public status", () => {
 
   it("tells since when a cluster is stopped on purpose", async () => {
     givenBot();
-    vi.mocked(ClusterService.getAll).mockResolvedValue([
-      { id: 0, shardIds: [0, 1], status: "RUNNING" },
-      { id: 1, shardIds: [2, 3], status: "STOPPED" },
+    vi.mocked(ClusterService.getAllObserved).mockResolvedValue([
+      { id: 0, shardIds: [0, 1], status: "RUNNING", running: true },
+      { id: 1, shardIds: [2, 3], status: "STOPPED", running: false },
     ]);
     vi.mocked(ClusterRepository.findMany).mockResolvedValue([
       { id: 0, desiredStatus: "RUNNING", ...history([0, 1]) },
@@ -422,9 +442,9 @@ describe("public status", () => {
 
   it("only gives out what the page shows", async () => {
     givenBot();
-    vi.mocked(ClusterService.getAll).mockResolvedValue([
+    vi.mocked(ClusterService.getAllObserved).mockResolvedValue([
       Object.assign(
-        { id: 0, shardIds: [0, 1], status: "RUNNING" as const },
+        { id: 0, shardIds: [0, 1], status: "RUNNING" as const, running: true },
         { containerId: "secret-container", image: "registry/secret-image", tag: "v1-secret" },
       ),
     ]);
@@ -501,11 +521,11 @@ describe("public status", () => {
     const first = await StatusPageService.getPublic(NOW.getTime());
 
     expect(await StatusPageService.getPublic(NOW.getTime() + 29_000)).toBe(first);
-    expect(ClusterService.getAll).toHaveBeenCalledTimes(1);
+    expect(ClusterService.getAllObserved).toHaveBeenCalledTimes(1);
 
     const later = await StatusPageService.getPublic(NOW.getTime() + 30_000);
     expect(later.updatedAt).toBe(new Date(NOW.getTime() + 30_000).toISOString());
-    expect(ClusterService.getAll).toHaveBeenCalledTimes(2);
+    expect(ClusterService.getAllObserved).toHaveBeenCalledTimes(2);
   });
 
   it("is computed again when the settings change", async () => {
@@ -523,13 +543,53 @@ describe("public status", () => {
     });
   });
 
-  it("does not keep a failure", async () => {
+  it("keeps a failure for 5 seconds only", async () => {
     givenBot();
-    vi.mocked(ClusterService.getAll).mockRejectedValueOnce(new Error("Docker is down"));
+    vi.mocked(ClusterService.getAllObserved).mockRejectedValueOnce(new Error("Docker is down"));
 
     await expect(StatusPageService.getPublic(NOW.getTime())).rejects.toThrow("Docker is down");
-    expect(await StatusPageService.getPublic(NOW.getTime() + 1_000)).toMatchObject({
+    await expect(StatusPageService.getPublic(NOW.getTime() + 4_000)).rejects.toThrow(
+      "Docker is down",
+    );
+    expect(ClusterService.getAllObserved).toHaveBeenCalledTimes(1);
+
+    expect(await StatusPageService.getPublic(NOW.getTime() + 6_000)).toMatchObject({
       state: "PARTIAL_OUTAGE",
+    });
+    expect(ClusterService.getAllObserved).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows routine deployments as online", async () => {
+    givenBot();
+    vi.mocked(ClusterService.getAllObserved).mockResolvedValue([
+      { id: 0, shardIds: [0, 1], status: "WAITING", running: true },
+      { id: 1, shardIds: [2, 3], status: "WAITING", running: false },
+    ]);
+    vi.mocked(ClusterRepository.findMany).mockResolvedValue([
+      { id: 0, desiredStatus: "RUNNING", ...history([0, 1]) },
+      { id: 1, desiredStatus: "STOPPED", ...history([2, 3], { stoppedAt: at("20T08:00:00") }) },
+    ]);
+    vi.mocked(AlertRepository.findManyOutline).mockResolvedValue([]);
+
+    expect(await StatusPageService.getPublic(NOW.getTime())).toMatchObject({
+      state: "MAINTENANCE",
+      clusters: [
+        { id: 0, state: "OPERATIONAL" },
+        { id: 1, state: "MAINTENANCE" },
+      ],
+    });
+  });
+
+  it("stays neutral while the bot has no cluster", async () => {
+    givenBot();
+    vi.mocked(ClusterService.getAllObserved).mockResolvedValue([]);
+    vi.mocked(ClusterRepository.findMany).mockResolvedValue([]);
+    vi.mocked(AlertRepository.findManyOutline).mockResolvedValue([]);
+
+    expect(await StatusPageService.getPublic(NOW.getTime())).toMatchObject({
+      state: "UNKNOWN",
+      uptime: null,
+      clusters: [],
     });
   });
 });

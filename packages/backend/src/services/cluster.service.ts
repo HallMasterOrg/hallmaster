@@ -113,6 +113,7 @@ export default class ClusterService {
       id,
       shardIds,
       containerId,
+      running: containerStates.get(containerId) === "running",
       status: this.status(
         desiredStatus,
         containerStates.get(containerId),
@@ -391,6 +392,12 @@ export default class ClusterService {
     const clusters = await this.findManyObserved();
 
     return clusters.map(({ id, shardIds, status }) => ({ id, shardIds, status }));
+  }
+
+  public static async getAllObserved(): Promise<(Cluster & { running: boolean })[]> {
+    const clusters = await this.findManyObserved();
+
+    return clusters.map(({ id, shardIds, status, running }) => ({ id, shardIds, status, running }));
   }
 
   public static async getOutdated(): Promise<ClusterId[]> {

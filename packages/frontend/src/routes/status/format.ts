@@ -87,6 +87,7 @@ export const stateTones: Record<PublicState, Tone> = {
   PARTIAL_OUTAGE: "down",
   MAJOR_OUTAGE: "down",
   MAINTENANCE: "info",
+  UNKNOWN: "none",
 };
 
 export const incidentTones: Record<PublicIncidentKind, Tone> = {

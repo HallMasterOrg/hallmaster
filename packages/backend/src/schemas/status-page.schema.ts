@@ -15,7 +15,7 @@ export const StatusPageSettingsSchema = z.object({
 export type StatusPageSettings = z.infer<typeof StatusPageSettingsSchema>;
 
 export const UpdateStatusPageSchema = z.object({
-  enabled: z.boolean().optional().default(false).meta({
+  enabled: z.boolean().meta({
     description: "Whether the public status page is online",
   }),
   name: z.string().trim().max(64, "Keep the name under 64 characters").optional().meta({
@@ -39,8 +39,8 @@ export const PublicClusterStateSchema = z
 export type PublicClusterState = z.infer<typeof PublicClusterStateSchema>;
 
 export const PublicStateSchema = z
-  .enum(["OPERATIONAL", "DEGRADED", "PARTIAL_OUTAGE", "MAJOR_OUTAGE", "MAINTENANCE"])
-  .meta({ description: "Overall state of the bot, from its clusters" });
+  .enum(["OPERATIONAL", "DEGRADED", "PARTIAL_OUTAGE", "MAJOR_OUTAGE", "MAINTENANCE", "UNKNOWN"])
+  .meta({ description: "Overall state of the bot, from its clusters. UNKNOWN: it has no cluster" });
 export type PublicState = z.infer<typeof PublicStateSchema>;
 
 export const PublicUptimeDaySchema = z.object({
