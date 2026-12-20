@@ -332,6 +332,84 @@ describe("alerts", () => {
   });
 });
 
+describe("status page", () => {
+  const SERVER_ID = "175928847299117063";
+  let visitor: Page;
+
+  async function reloadUntil(text: string) {
+    await expect
+      .poll(
+        async () => {
+          await visitor.reload();
+          return visitor.getByText(text).count();
+        },
+        { timeout: 45_000, interval: 2_000 },
+      )
+      .toBeGreaterThan(0);
+  }
+
+  beforeAll(async () => {
+    visitor = await newPage(browser);
+  });
+
+  afterAll(async () => {
+    await visitor.context().close();
+  });
+
+  it("is not found until it is turned on", async () => {
+    const response = await visitor.goto("/status");
+
+    expect(response?.status()).toBe(404);
+  });
+
+  it("is turned on from the settings", async () => {
+    await page.goto("/settings");
+    const section = page.locator("section").filter({ hasText: "A public page for your bot" });
+
+    await section.getByText("Public status page").click();
+    await section.getByPlaceholder("Discord name").fill("E2E bot");
+    await section.getByRole("button", { name: "Save the status page" }).click();
+    await visible(page.getByText("Status page is online"));
+  });
+
+  it("shows every cluster operational to a visitor without a session", async () => {
+    await visitor.goto("/status");
+
+    await visible(visitor.getByRole("heading", { name: "E2E bot" }));
+    await visible(visitor.getByText("All systems operational"));
+    await visible(visitor.getByRole("button", { name: "Cluster 00, Shards 0–1: Online" }));
+    await visible(visitor.getByRole("button", { name: "Cluster 01, Shard 2: Online" }));
+    await visible(visitor.getByText("2 of 2 online · 3 of 3 shards"));
+  });
+
+  it("shows a partial outage once a cluster stops", async () => {
+    execFileSync("docker", ["stop", `${BOT_ID}-1`]);
+
+    await reloadUntil("Partial outage: 1 of 2 clusters offline");
+    await visible(visitor.getByRole("button", { name: "Cluster 01, Shard 2: Offline" }));
+    await visible(visitor.getByText("Shard 2 is offline"));
+  });
+
+  it("tells a visitor which shard runs their server", async () => {
+    await visitor.getByLabel("Find your server").fill(SERVER_ID);
+
+    await expect
+      .poll(async () =>
+        (await visitor.getByText("Your server is on").textContent())?.replace(/\s+/g, " ").trim(),
+      )
+      .toBe("Your server is on shard 2 (Cluster 01), which is offline.");
+  });
+
+  it("is operational again once the cluster starts", async () => {
+    await page.goto("/clusters");
+    await page.getByRole("button", { name: "start cluster 01" }).click();
+    await visible(clusterRow(page, 1).getByText("running", { exact: true }));
+
+    await reloadUntil("All systems operational");
+    await visible(visitor.getByText("Shard 2 was offline").first());
+  });
+});
+
 describe("monitoring", () => {
   // The memory widgets show "(0 Bytes)" until the first sample arrives.
   const memorySample = /\(\d+(\.\d+)? (KB|MB|GB)\)/;

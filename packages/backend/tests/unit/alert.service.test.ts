@@ -85,6 +85,7 @@ function givenAlert(alert: Pick<Alert, "clusterId" | "kind">) {
     id: `alert-${alerts.length}`,
     botId: "bot",
     message: "Given",
+    shardIds: [],
     startedAt: new Date(),
     resolvedAt: null,
     ...alert,
@@ -112,7 +113,7 @@ beforeEach(() => {
   alerts = [];
   vi.mocked(BotRepository.findFirstId).mockResolvedValue({ id: "bot" });
   vi.mocked(AlertRepository.create).mockImplementation((data) => {
-    const alert = { id: `alert-${alerts.length}`, resolvedAt: null, ...data };
+    const alert = { id: `alert-${alerts.length}`, resolvedAt: null, shardIds: [], ...data };
     alerts.push(alert);
 
     return Promise.resolve(alert);

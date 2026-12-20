@@ -194,7 +194,8 @@ export default class ClusterService {
   }
 
   private static async create(
-    cluster: Pick<ClusterRow, "id" | "shardIds" | "desiredStatus">,
+    cluster: Pick<ClusterRow, "id" | "shardIds" | "desiredStatus"> &
+      Partial<Pick<ClusterRow, "createdAt" | "stoppedAt">>,
     bot: Pick<Bot, "id" | "token" | "totalShards">,
     containerImage: ContainerImageReference,
     environment: EnvironmentVariables,
@@ -207,6 +208,8 @@ export default class ClusterService {
       containerId,
       shardIds: cluster.shardIds,
       desiredStatus: cluster.desiredStatus,
+      createdAt: cluster.createdAt,
+      stoppedAt: cluster.stoppedAt,
     });
 
     return containerId;
@@ -494,12 +497,14 @@ export default class ClusterService {
         throw new NotFoundException({ message: "Bot not found" });
       }
 
-      const desiredStatuses = new Map(previous.map(({ id, desiredStatus }) => [id, desiredStatus]));
+      const kept = new Map(previous.map((cluster) => [cluster.id, cluster]));
       const created = await Promise.all(
         clusters.map(async (cluster) => {
-          const desiredStatus = desiredStatuses.get(cluster.id!) ?? "RUNNING";
+          const { desiredStatus, createdAt, stoppedAt } = kept.get(cluster.id!) ?? {
+            desiredStatus: "RUNNING",
+          };
           const containerId = await this.create(
-            { id: cluster.id!, shardIds: cluster.shardIds, desiredStatus },
+            { id: cluster.id!, shardIds: cluster.shardIds, desiredStatus, createdAt, stoppedAt },
             { ...bot, totalShards: updatedBot.totalShards },
             containerImage,
             environment,

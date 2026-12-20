@@ -85,6 +85,9 @@ const containerImage = {
   password: null,
 };
 
+const CREATED_AT = new Date("2026-09-01T00:00:00Z");
+const STOPPED_AT = new Date("2026-12-01T00:00:00Z");
+
 type ObservedCluster = {
   id: number;
   desiredStatus: "RUNNING" | "STOPPED";
@@ -366,8 +369,14 @@ describe("cluster layout update", () => {
       Promise.resolve({ Id: `container-${name}`, Warnings: [] }),
     );
     vi.mocked(ClusterRepository.findMany).mockResolvedValue([
-      { id: 0, shardIds: [0], desiredStatus: "STOPPED" },
-      { id: 1, shardIds: [1], desiredStatus: "RUNNING" },
+      {
+        id: 0,
+        shardIds: [0],
+        desiredStatus: "STOPPED",
+        createdAt: CREATED_AT,
+        stoppedAt: STOPPED_AT,
+      },
+      { id: 1, shardIds: [1], desiredStatus: "RUNNING", createdAt: CREATED_AT, stoppedAt: null },
     ]);
     vi.mocked(ClusterRepository.findManyIdAndContainerId).mockResolvedValue([
       { id: 0, containerId: "old-0" },
@@ -404,6 +413,17 @@ describe("cluster layout update", () => {
     );
     expect(DockerService.startContainer).toHaveBeenCalledTimes(1);
     expect(DockerService.startContainer).toHaveBeenCalledWith("container-bot-1");
+  });
+
+  it("keeps when the kept clusters were created and stopped", async () => {
+    await ClusterService.updateAll([{ id: 0, shardIds: [0] }, { shardIds: [1, 2] }]);
+
+    expect(ClusterRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 0, createdAt: CREATED_AT, stoppedAt: STOPPED_AT }),
+    );
+    expect(ClusterRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 1, createdAt: CREATED_AT, stoppedAt: null }),
+    );
   });
 
   it("stores the total number of shards", async () => {
