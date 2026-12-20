@@ -11,6 +11,7 @@ import {
   OWNER,
   READ_ONLY_TEAMMATE,
   RECOMMENDED_SHARDS,
+  REGISTRY,
   STRANGER,
   WEBHOOK_URL,
   TEAMMATE,
@@ -69,7 +70,53 @@ async function webhookMessages() {
   return (await response.json()) as WebhookMessage[];
 }
 
+async function recommendShards(shards: number) {
+  const response = await fetch(`${inject("discordURL")}/test/recommended-shards`, {
+    method: "PUT",
+    body: JSON.stringify({ shards }),
+  });
+
+  expect(response.ok).toBe(true);
+}
+
 const titles = async () => (await webhookMessages()).map(({ embeds }) => embeds[0].title);
+
+function docker(...args: string[]) {
+  return execFileSync("docker", args).toString().trim();
+}
+
+function containerImage(clusterId: number) {
+  return docker("inspect", "--format", "{{.Config.Image}}", `${BOT_ID}-${clusterId}`);
+}
+
+function pushBotImage(tag: string) {
+  docker("tag", CONTAINER_IMAGE, `${REGISTRY.address}/bot:${tag}`);
+  docker("push", "--quiet", `${REGISTRY.address}/bot:${tag}`);
+}
+
+async function deployFromCI(token: string, tag: string) {
+  const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+  const started = await fetch(`${inject("apiURL")}/api/webhooks/deploy`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ tag }),
+  });
+  expect(started.status).toBe(202);
+  const { id } = (await started.json()) as { id: string };
+
+  await expect
+    .poll(
+      async () => {
+        const response = await fetch(`${inject("apiURL")}/api/webhooks/deployments/${id}`, {
+          headers,
+        });
+
+        return ((await response.json()) as { status: string }).status;
+      },
+      { timeout: 30_000, interval: 500 },
+    )
+    .toBe("SUCCEEDED");
+}
 
 function containerEnvironment(clusterId: number) {
   const output = execFileSync("docker", [
@@ -81,6 +128,14 @@ function containerEnvironment(clusterId: number) {
 
   return JSON.parse(output.toString()) as string[];
 }
+
+function inspectContainer(clusterId: number, format: string) {
+  return execFileSync("docker", ["inspect", "--format", format, `${BOT_ID}-${clusterId}`])
+    .toString()
+    .trim();
+}
+
+const MB = 1024 * 1024;
 
 describe("first visit", () => {
   it("sends the first visitor of a new instance to the setup page", async () => {
@@ -468,6 +523,101 @@ describe("redeploy", () => {
   });
 });
 
+describe("shard recommendation", () => {
+  const warning = "Discord recommends 4 shards, the bot runs 3";
+
+  it("warns when Discord recommends more shards than the bot runs", async () => {
+    await recommendShards(4);
+    await page.goto("/settings");
+    await page.getByRole("textbox", { name: "Bot token" }).fill(BOT_TOKEN);
+    await page.getByRole("button", { name: "Save the bot token" }).click();
+    await visible(page.getByText("Token saved"));
+
+    await page.goto("/layout");
+    await visible(page.getByText(warning));
+
+    await page.goto("/alerts");
+    await visible(page.getByRole("region", { name: "Active" }).getByText(warning));
+    await expect.poll(titles, { timeout: 10_000 }).toContain("Discord recommends more shards");
+  });
+
+  it("proposes the recommended shards over the same clusters and resolves the alert once saved", async () => {
+    await page.goto("/layout");
+    await page.getByRole("button", { name: "Use 4 shards" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Confirm action" }).click();
+    await visible(page.getByText("Successfully applied layout"));
+    await visible(page.getByText("Discord recommends 4 shards for this bot"));
+
+    await page.goto("/alerts");
+    await visible(page.getByRole("region", { name: "History" }).getByText(warning));
+    expect(await page.getByRole("region", { name: "Active" }).getByText(warning).count()).toBe(0);
+
+    await page.goto("/clusters");
+    await visible(clusterRow(page, 0).getByText("running", { exact: true }));
+    await visible(clusterRow(page, 1).getByText("running", { exact: true }));
+    expect(containerEnvironment(0)).toEqual(
+      expect.arrayContaining(["TOTAL_SHARDS=4", "SHARD_ID_LIST=0,1"]),
+    );
+    expect(containerEnvironment(1)).toContain("SHARD_ID_LIST=2,3");
+  });
+});
+
+describe("resources", () => {
+  it("limits the memory of the running clusters, then lifts the limit", async () => {
+    await page.goto("/settings");
+    const resources = page.getByRole("form", { name: "Resources" });
+    const memory = resources.getByLabel("Memory limit");
+
+    await memory.fill("256");
+    await resources.getByRole("button", { name: "Save the limits" }).click();
+    await visible(page.getByText("Limits applied"));
+
+    expect(inspectContainer(0, "{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}")).toBe(
+      `${256 * MB} ${256 * MB}`,
+    );
+    expect(inspectContainer(1, "{{.HostConfig.Memory}}")).toBe(`${256 * MB}`);
+
+    await memory.fill("");
+    await resources.getByRole("button", { name: "Save the limits" }).click();
+
+    await expect
+      .poll(() => Number(inspectContainer(1, "{{.HostConfig.Memory}}")), { timeout: 10_000 })
+      .toBeGreaterThan(256 * MB);
+    expect(Number(inspectContainer(0, "{{.HostConfig.Memory}}"))).toBeGreaterThan(256 * MB);
+    await page.reload();
+    await expect.poll(() => resources.getByLabel("Memory limit").inputValue()).toBe("");
+  });
+});
+
+describe("healthcheck", () => {
+  it("waits for the healthcheck of each redeployed cluster", async () => {
+    await page.goto("/settings");
+    await visible(page.getByText("The image has no HEALTHCHECK"));
+
+    const healthcheck = page.getByRole("form", { name: "Healthcheck" });
+    await healthcheck.getByLabel("Healthcheck command").fill("test -f /etc/nginx/nginx.conf");
+    await healthcheck.getByRole("button", { name: "Save the healthcheck" }).click();
+    await visible(page.getByText("Healthcheck saved"));
+    await visible(page.getByText("Changes not deployed to 2 clusters"));
+
+    await page.getByRole("button", { name: "Redeploy clusters" }).click();
+    await page.getByRole("button", { name: "Confirm action" }).click();
+    await visible(page.getByText("Redeploying the clusters"));
+    await page.getByText("Changes not deployed").waitFor({ state: "hidden" });
+
+    expect(inspectContainer(0, "{{json .Config.Healthcheck.Test}}")).toBe(
+      '["CMD-SHELL","test -f /etc/nginx/nginx.conf"]',
+    );
+    expect(inspectContainer(0, "{{.State.Health.Status}}")).toBe("healthy");
+    await expect.poll(() => inspectContainer(1, "{{.State.Health.Status}}")).toBe("healthy");
+
+    await page.goto("/clusters");
+    await visible(clusterRow(page, 0).getByText("running", { exact: true }));
+    await visible(clusterRow(page, 1).getByText("running", { exact: true }));
+  });
+});
+
 describe("empty environment", () => {
   it("saves once the last variable is removed", async () => {
     await page.goto("/settings");
@@ -498,6 +648,75 @@ describe("deploy webhook", () => {
     await page.reload();
     await visible(page.getByRole("button", { name: "Regenerate webhook token" }));
     expect(await token.count()).toBe(0);
+  });
+});
+
+describe("deployments", () => {
+  let webhookToken: string;
+
+  beforeAll(() => {
+    execFileSync("docker", ["rm", "--force", REGISTRY.name], { stdio: "ignore" });
+    docker(
+      "run",
+      "--detach",
+      "--name",
+      REGISTRY.name,
+      "--publish",
+      `${REGISTRY.address.split(":")[1]}:5000`,
+      "registry:2",
+    );
+    pushBotImage("v1");
+    pushBotImage("v2");
+  });
+
+  afterAll(() => {
+    execFileSync("docker", ["rm", "--force", REGISTRY.name], { stdio: "ignore" });
+  });
+
+  it("switches to the image pushed by the CI", async () => {
+    await page.goto("/settings");
+    await page.getByLabel("Container image url").fill(`${REGISTRY.address}/bot:v1`);
+    await page.getByRole("button", { name: "Save the image" }).click();
+    await visible(page.getByText("Image saved"));
+
+    await page.getByRole("button", { name: "Regenerate webhook token" }).click();
+    await page.getByRole("button", { name: "Confirm action" }).click();
+    const token = page.getByLabel("Deploy webhook token");
+    await expect.poll(() => token.inputValue(), { timeout: 5_000 }).toMatch(/^[\w-]{43}$/);
+    webhookToken = await token.inputValue();
+  });
+
+  it("lists the tags deployed by the CI, the last one live", async () => {
+    await deployFromCI(webhookToken, "v1");
+    await deployFromCI(webhookToken, "v2");
+    expect(containerImage(0)).toBe(`${REGISTRY.address}/bot:v2`);
+
+    await page.goto("/deployments");
+    const rows = page.getByRole("region", { name: "History" }).getByRole("listitem");
+    await visible(rows.first().getByText("v2", { exact: true }));
+    await visible(rows.first().getByText("live", { exact: true }));
+    await visible(rows.nth(1).getByText("v1", { exact: true }));
+    await visible(rows.nth(1).getByText("CI", { exact: true }));
+    expect(await rows.first().getByRole("button", { name: "Roll back" }).count()).toBe(0);
+  });
+
+  it("rolls back to the first tag and shows it live again", async () => {
+    const rows = page.getByRole("region", { name: "History" }).getByRole("listitem");
+    await rows.nth(1).getByRole("button", { name: "Roll back" }).click();
+    await rows.nth(1).getByRole("button", { name: "Confirm action" }).click();
+    await visible(page.getByText("Rolling back to v1"));
+
+    await visible(rows.first().getByText(`Rolled back by ${OWNER.global_name}`));
+    await visible(rows.first().getByText("succeeded", { exact: true }));
+    await visible(rows.first().getByText("live", { exact: true }));
+    await visible(rows.first().getByText("v1", { exact: true }));
+    expect(containerImage(0)).toBe(`${REGISTRY.address}/bot:v1`);
+    expect(containerImage(1)).toBe(`${REGISTRY.address}/bot:v1`);
+
+    await page.goto("/settings");
+    await expect
+      .poll(() => page.getByLabel("Container image url").inputValue())
+      .toBe(`${REGISTRY.address}/bot:v1`);
   });
 });
 

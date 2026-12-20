@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FailedDependancyException } from "#exceptions/http-exceptions";
-import type { AlertKind, ClusterDesiredStatus } from "#prisma/client";
+import type { ClusterDesiredStatus } from "#prisma/client";
 import AlertRepository from "#repositories/alert.repository";
 import BotRepository from "#repositories/bot.repository";
 import ClusterRepository from "#repositories/cluster.repository";
@@ -472,14 +472,25 @@ describe("public status", () => {
     }
   });
 
-  it("skips the alerts that are not about a cluster outage", async () => {
+  it("leaves out the alerts about the whole bot", async () => {
     givenBot();
+    vi.mocked(ClusterService.getAllObserved).mockResolvedValue([
+      { id: 0, shardIds: [0, 1], status: "RUNNING", running: true },
+      { id: 1, shardIds: [2, 3], status: "RUNNING", running: true },
+    ]);
     vi.mocked(AlertRepository.findManyOutline).mockResolvedValue([
       {
-        clusterId: 0,
-        kind: "MORE_SHARDS_RECOMMENDED" as AlertKind,
-        shardIds: [0, 1],
-        startedAt: NOW,
+        clusterId: null,
+        kind: "MORE_SHARDS_RECOMMENDED",
+        shardIds: [],
+        startedAt: at("20T09:00:00"),
+        resolvedAt: null,
+      },
+      {
+        clusterId: null,
+        kind: "STOPPED",
+        shardIds: [0, 1, 2, 3],
+        startedAt: at("20T10:00:00"),
         resolvedAt: null,
       },
     ]);
@@ -487,7 +498,8 @@ describe("public status", () => {
     const status = await StatusPageService.getPublic(NOW.getTime());
 
     expect(status.incidents).toEqual([]);
-    expect(status.state).toBe("PARTIAL_OUTAGE");
+    expect(status.uptime).toBe(1);
+    expect(status.state).toBe("OPERATIONAL");
   });
 
   it("prefers the name set in the settings, then the Discord name", async () => {

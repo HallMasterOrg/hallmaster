@@ -25,7 +25,7 @@ import DiscordStatusService from "./discord-status.service";
 import DiscordService from "./discord.service";
 
 type AlertOutline = Pick<AlertRow, "clusterId" | "kind" | "shardIds" | "startedAt" | "resolvedAt">;
-type IncidentAlert = AlertOutline & { kind: PublicIncidentKind };
+type IncidentAlert = AlertOutline & { clusterId: number; kind: PublicIncidentKind };
 type ClusterHistory = Pick<ClusterRow, "shardIds" | "createdAt" | "stoppedAt">;
 type ObservedCluster = Pick<Cluster, "status"> &
   Pick<ClusterRow, "desiredStatus"> & { running: boolean };
@@ -145,7 +145,8 @@ export default class StatusPageService {
       DiscordStatusService.getPlatformStatus().catch(() => null),
     ]);
     const outlines = alerts.filter(
-      (alert): alert is IncidentAlert => PublicIncidentKindSchema.safeParse(alert.kind).success,
+      (alert): alert is IncidentAlert =>
+        alert.clusterId !== null && PublicIncidentKindSchema.safeParse(alert.kind).success,
     );
 
     const publicClusters = clusters.map((cluster) => {

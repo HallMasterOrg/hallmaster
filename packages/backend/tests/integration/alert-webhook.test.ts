@@ -51,7 +51,7 @@ describe("alert webhook", () => {
         webhookId: null,
         enabled: false,
         content: "",
-        kinds: ["STOPPED", "CRASH_LOOP", "OOM_KILLED", "DEPLOY_FAILED"],
+        kinds: ["STOPPED", "CRASH_LOOP", "OOM_KILLED", "DEPLOY_FAILED", "MORE_SHARDS_RECOMMENDED"],
         notifyResolved: false,
         lastDeliveredAt: null,
         lastError: null,

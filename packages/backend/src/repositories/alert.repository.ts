@@ -15,10 +15,13 @@ export default class AlertRepository {
     data: Pick<Alert, "botId" | "clusterId" | "kind" | "message" | "startedAt"> &
       Partial<Pick<Alert, "resolvedAt">>,
   ) {
-    const cluster = await prisma.cluster.findUnique({
-      where: { botId_id: { botId: data.botId, id: data.clusterId } },
-      select: { shardIds: true },
-    });
+    const cluster =
+      data.clusterId === null
+        ? null
+        : await prisma.cluster.findUnique({
+            where: { botId_id: { botId: data.botId, id: data.clusterId } },
+            select: { shardIds: true },
+          });
 
     return prisma.alert.create({
       data: { ...data, shardIds: cluster?.shardIds ?? [] },
@@ -29,6 +32,13 @@ export default class AlertRepository {
   public static async findManyActive(botId: Alert["botId"], clusterId?: Alert["clusterId"]) {
     return prisma.alert.findMany({
       where: { botId, clusterId, resolvedAt: null },
+      select: this.DEFAULT_SELECT,
+    });
+  }
+
+  public static async findFirstActiveByKind(botId: Alert["botId"], kind: Alert["kind"]) {
+    return prisma.alert.findFirst({
+      where: { botId, kind, resolvedAt: null },
       select: this.DEFAULT_SELECT,
     });
   }

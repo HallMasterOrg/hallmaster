@@ -13,6 +13,7 @@ import DockerService from "#services/docker.service";
 vi.mock("#repositories/alert.repository", () => ({
   default: {
     create: vi.fn(),
+    findFirstActiveByKind: vi.fn(),
     findMany: vi.fn(),
     findManyActive: vi.fn(),
     resolve: vi.fn(),
@@ -22,6 +23,7 @@ vi.mock("#repositories/alert.repository", () => ({
 
 vi.mock("#repositories/bot.repository", () => ({
   default: {
+    findFirst: vi.fn(),
     findFirstId: vi.fn(),
   },
 }));
@@ -112,6 +114,7 @@ beforeEach(() => {
 
   alerts = [];
   vi.mocked(BotRepository.findFirstId).mockResolvedValue({ id: "bot" });
+  vi.mocked(BotRepository.findFirst).mockResolvedValue({ id: "bot", totalShards: 2 });
   vi.mocked(AlertRepository.create).mockImplementation((data) => {
     const alert = { id: `alert-${alerts.length}`, resolvedAt: null, shardIds: [], ...data };
     alerts.push(alert);
@@ -124,6 +127,11 @@ beforeEach(() => {
         (alert) =>
           alert.resolvedAt === null && (clusterId === undefined || alert.clusterId === clusterId),
       ),
+    ),
+  );
+  vi.mocked(AlertRepository.findFirstActiveByKind).mockImplementation((_botId, kind) =>
+    Promise.resolve(
+      alerts.find((alert) => alert.resolvedAt === null && alert.kind === kind) ?? null,
     ),
   );
   vi.mocked(AlertRepository.updateMessage).mockImplementation((id, message) => {
@@ -379,6 +387,16 @@ describe("reconcile", () => {
     expect(active()).toEqual([{ clusterId: 1, kind: "CRASH_LOOP" }]);
   });
 
+  it("leaves the alerts about the whole bot alone", async () => {
+    givenClusters([{ id: 0, state: "running" }]);
+    givenAlert({ clusterId: null, kind: "MORE_SHARDS_RECOMMENDED" });
+
+    await AlertService.reconcile();
+    await AlertService.deployed([0]);
+
+    expect(active()).toEqual([{ clusterId: null, kind: "MORE_SHARDS_RECOMMENDED" }]);
+  });
+
   it("does nothing before a bot is registered", async () => {
     vi.mocked(BotRepository.findFirstId).mockResolvedValue(null);
 
@@ -457,5 +475,72 @@ describe("deployment alerts", () => {
       { clusterId: 1, kind: "DEPLOY_FAILED" },
       { clusterId: 0, kind: "STOPPED" },
     ]);
+  });
+});
+
+describe("shards recommended by Discord", () => {
+  const messages = () =>
+    alerts
+      .filter(({ resolvedAt }) => resolvedAt === null)
+      .map(({ clusterId, kind, message }) => ({ clusterId, kind, message }));
+
+  it("raises one alert about the bot when Discord recommends more shards than it runs", async () => {
+    await AlertService.shardsRecommended(4);
+    await AlertService.shardsRecommended(4);
+
+    expect(messages()).toEqual([
+      {
+        clusterId: null,
+        kind: "MORE_SHARDS_RECOMMENDED",
+        message: "Discord recommends 4 shards, the bot runs 2",
+      },
+    ]);
+    expect(AlertWebhookService.alertRaised).toHaveBeenCalledOnce();
+  });
+
+  it("updates the message of the active alert when the recommendation changes", async () => {
+    await AlertService.shardsRecommended(4);
+    await AlertService.shardsRecommended(6);
+
+    expect(messages()).toEqual([
+      expect.objectContaining({ message: "Discord recommends 6 shards, the bot runs 2" }),
+    ]);
+    expect(alerts).toHaveLength(1);
+  });
+
+  it("resolves the alert once the bot runs as many shards as recommended", async () => {
+    await AlertService.shardsRecommended(4);
+    vi.mocked(BotRepository.findFirst).mockResolvedValue({ id: "bot", totalShards: 4 });
+
+    await AlertService.shardsRecommended(4);
+
+    expect(messages()).toEqual([]);
+    expect(AlertWebhookService.alertResolved).toHaveBeenCalledWith(
+      "bot",
+      expect.objectContaining({ kind: "MORE_SHARDS_RECOMMENDED", resolvedAt: new Date() }),
+    );
+  });
+
+  it("raises nothing when Discord recommends as many shards or fewer", async () => {
+    await AlertService.shardsRecommended(2);
+    await AlertService.shardsRecommended(1);
+
+    expect(alerts).toEqual([]);
+  });
+
+  it("raises nothing while the bot runs no shard yet", async () => {
+    vi.mocked(BotRepository.findFirst).mockResolvedValue({ id: "bot", totalShards: 0 });
+
+    await AlertService.shardsRecommended(4);
+
+    expect(alerts).toEqual([]);
+  });
+
+  it("does nothing before a bot is registered", async () => {
+    vi.mocked(BotRepository.findFirst).mockResolvedValue(null);
+
+    await AlertService.shardsRecommended(4);
+
+    expect(AlertRepository.findFirstActiveByKind).not.toHaveBeenCalled();
   });
 });

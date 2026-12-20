@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 
 import { BadRequestException, NotFoundException } from "#exceptions/http-exceptions";
-import env from "#lib/env";
 import type { Bot, Cluster as ClusterRow, ContainerImage } from "#prisma/client";
 import BotRepository from "#repositories/bot.repository";
 import ClusterRepository from "#repositories/cluster.repository";
@@ -21,17 +20,25 @@ import type { EnvironmentVariables } from "#schemas/environment.schema";
 import AlertService from "./alert.service";
 import ClusterOperationService from "./cluster-operation.service";
 import DockerService from "./docker.service";
+import HealthcheckService from "./healthcheck.service";
+import ResourcesService from "./resources.service";
+import ShardRecommendationService from "./shard-recommendation.service";
 
 type PendingStatus = Extract<ClusterStatus, "STARTING" | "UPDATING" | "WAITING">;
 type ContainerImageReference = Pick<ContainerImage, "serverName" | "image" | "tag">;
+type ContainerRuntime = ContainerImageReference &
+  Pick<
+    ContainerImage,
+    "memoryLimitMb" | "cpuLimit" | "healthcheckCommand" | "healthcheckStartPeriodSeconds"
+  >;
 type DeployedCluster = Pick<ClusterRow, "id" | "shardIds" | "desiredStatus" | "containerId">;
 type Deployment = {
   bot: Pick<Bot, "id" | "token" | "totalShards">;
-  containerImage: ContainerImageReference;
+  containerImage: ContainerRuntime;
   environment: EnvironmentVariables;
 };
 
-export type RolloutOutcome = { failure: string | null };
+export type RolloutOutcome = { failure: null } | { failure: string; restored: boolean };
 
 const DEPLOYMENT_LABEL = "dev.hallmaster.deployment";
 const PREVIOUS_SUFFIX = "-previous";
@@ -67,11 +74,8 @@ export default class ClusterService {
     });
   }
 
-  private static readiness() {
-    return {
-      delayMs: env.CLUSTER_READY_DELAY_SECONDS * 1_000,
-      timeoutMs: env.CLUSTER_READY_TIMEOUT_SECONDS * 1_000,
-    };
+  private static async readiness() {
+    return HealthcheckService.readiness(await ContainerImageRepository.findFirstReadiness());
   }
 
   private static reason(error: unknown) {
@@ -141,11 +145,20 @@ export default class ClusterService {
 
   private static deployment(
     token: Bot["token"],
-    containerImage: ContainerImageReference,
+    containerImage: ContainerRuntime,
     environment: EnvironmentVariables,
   ) {
+    const healthcheck = HealthcheckService.containerHealthcheck(containerImage);
+
     return createHash("sha256")
-      .update(JSON.stringify([token, this.imageReference(containerImage), environment]))
+      .update(
+        JSON.stringify([
+          token,
+          this.imageReference(containerImage),
+          environment,
+          ...(healthcheck === undefined ? [] : [healthcheck]),
+        ]),
+      )
       .digest("hex");
   }
 
@@ -168,7 +181,7 @@ export default class ClusterService {
   private static async createContainer(
     cluster: Pick<ClusterRow, "id" | "shardIds">,
     bot: Pick<Bot, "id" | "token" | "totalShards">,
-    containerImage: ContainerImageReference,
+    containerImage: ContainerRuntime,
     environment: EnvironmentVariables,
   ) {
     const shards = cluster.shardIds.join(",");
@@ -187,6 +200,8 @@ export default class ClusterService {
           "dev.hallmaster.shards": shards,
           [DEPLOYMENT_LABEL]: this.deployment(bot.token, containerImage, environment),
         },
+        HostConfig: ResourcesService.hostConfig(containerImage),
+        Healthcheck: HealthcheckService.containerHealthcheck(containerImage),
       },
       this.containerName(bot.id, cluster.id),
     );
@@ -198,7 +213,7 @@ export default class ClusterService {
     cluster: Pick<ClusterRow, "id" | "shardIds" | "desiredStatus"> &
       Partial<Pick<ClusterRow, "createdAt" | "stoppedAt">>,
     bot: Pick<Bot, "id" | "token" | "totalShards">,
-    containerImage: ContainerImageReference,
+    containerImage: ContainerRuntime,
     environment: EnvironmentVariables,
   ) {
     const containerId = await this.createContainer(cluster, bot, containerImage, environment);
@@ -541,7 +556,7 @@ export default class ClusterService {
 
       try {
         await DockerService.startContainer(containerId);
-        await DockerService.waitUntilReady(containerId, this.readiness());
+        await DockerService.waitUntilReady(containerId, await this.readiness());
         await this.alert(AlertService.deployed([id]));
       } catch (error) {
         await this.alert(AlertService.deploymentFailed(id, `Did not start: ${this.reason(error)}`));
@@ -556,6 +571,7 @@ export default class ClusterService {
       () => this.applyLayout(clusters),
       (started) => this.startOneByOne(started),
     );
+    await this.alert(ShardRecommendationService.check());
 
     return this.getAll();
   }
@@ -606,12 +622,17 @@ export default class ClusterService {
   }
 
   private static async rollBack(clusters: DeployedCluster[], botId: Bot["id"]) {
+    let restored = true;
+
     for (const cluster of clusters.toReversed()) {
       this.pendingStatuses.set(cluster.id, "UPDATING");
       await this.restore(cluster, botId).catch((error: unknown) => {
+        restored = false;
         console.error(`Could not roll cluster ${cluster.id} back`, error);
       });
     }
+
+    return restored;
   }
 
   private static async rollOut(
@@ -630,22 +651,26 @@ export default class ClusterService {
         const containerId = await this.replaceContainer(cluster, deployment);
         if (cluster.desiredStatus === "RUNNING") {
           await DockerService.startContainer(containerId);
-          await DockerService.waitUntilReady(containerId, this.readiness());
+          await DockerService.waitUntilReady(containerId, await this.readiness());
         }
         this.pendingStatuses.delete(cluster.id);
       } catch (error) {
-        await this.rollBack(replaced, deployment.bot.id);
+        const restored = await this.rollBack(replaced, deployment.bot.id);
 
         const reason = this.reason(error);
+        const aftermath = restored
+          ? "Every cluster went back to the previous version"
+          : "Some clusters could not go back to the previous version";
         await this.alert(
           AlertService.deploymentFailed(
             cluster.id,
-            `Could not run ${image}: ${reason}. Every cluster went back to the previous version`,
+            `Could not run ${image}: ${reason}. ${aftermath}`,
           ),
         );
 
         return {
-          failure: `Cluster ${cluster.id} could not run ${image}, ${reason}. Every cluster went back to the previous version`,
+          failure: `Cluster ${cluster.id} could not run ${image}, ${reason}. ${aftermath}`,
+          restored,
         };
       }
     }
@@ -660,7 +685,7 @@ export default class ClusterService {
   }
 
   public static async redeploy(tag?: ContainerImage["tag"]) {
-    const { finished } = await ClusterOperationService.startOnLayout(
+    const { prepared, finished } = await ClusterOperationService.startOnLayout(
       async () => {
         const deployment = await this.loadDeployment(tag);
         const clusters = await ClusterRepository.findManyWithContainerId();
@@ -680,7 +705,18 @@ export default class ClusterService {
       },
     );
 
-    return { clusters: await this.getAll(), finished };
+    const { bot, containerImage } = prepared.deployment;
+
+    return {
+      clusters: await this.getAll(),
+      deployed: {
+        botId: bot.id,
+        serverName: containerImage.serverName,
+        image: containerImage.image,
+        tag: containerImage.tag,
+      },
+      finished,
+    };
   }
 
   public static async recover() {

@@ -10,6 +10,7 @@ import alertController from "#controllers/alert.controller";
 import authController from "#controllers/auth.controller";
 import botController from "#controllers/bot.controller";
 import clusterController from "#controllers/cluster.controller";
+import deploymentController from "#controllers/deployment.controller";
 import publicController from "#controllers/public.controller";
 import statusPageController from "#controllers/status-page.controller";
 import statusController from "#controllers/status.controller";
@@ -96,6 +97,7 @@ const routes = app
   .route("/api/auth", authController)
   .route("/api/bot", botController)
   .route("/api/clusters", clusterController)
+  .route("/api/deployments", deploymentController)
   .route("/api/public", publicController)
   .route("/api/status", statusController)
   .route("/api/status-page", statusPageController)

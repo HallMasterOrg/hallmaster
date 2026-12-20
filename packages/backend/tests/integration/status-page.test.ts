@@ -151,6 +151,24 @@ describe("public status", () => {
     expect(JSON.stringify(body)).not.toMatch(/missing-container|hidden-path|message|containerId/);
   });
 
+  it("leaves out the alerts about the whole bot", async () => {
+    await createCluster(0, [0, 1]);
+    await AlertRepository.create({
+      botId: BOT_ID,
+      clusterId: null,
+      kind: "MORE_SHARDS_RECOMMENDED",
+      message: "Discord recommends 4 shards",
+      startedAt: new Date(Date.now() - 60_000),
+    });
+    await saveSettings({ enabled: true });
+
+    const { status, body } = await call("/public/status");
+
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ incidents: [] });
+    expect(await prisma.alert.findFirstOrThrow()).toMatchObject({ clusterId: null, shardIds: [] });
+  });
+
   it("passes on the state of Discord", async () => {
     const discord = {
       components: [{ name: "Gateway" as const, state: "PARTIAL_OUTAGE" as const }],

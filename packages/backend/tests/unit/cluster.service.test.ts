@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import BotRepository from "#repositories/bot.repository";
@@ -49,6 +51,7 @@ vi.mock("#repositories/cluster.repository", () => ({
 vi.mock("#repositories/container-image.repository", () => ({
   default: {
     findFirst: vi.fn(),
+    findFirstReadiness: vi.fn(),
     updateTag: vi.fn(),
   },
 }));
@@ -61,6 +64,7 @@ vi.mock("#repositories/environment-variable.repository", () => ({
 
 vi.mock("#services/docker.service", () => ({
   default: {
+    containerLabels: vi.fn(),
     containerLogs: vi.fn(),
     containerStates: vi.fn(),
     containerStats: vi.fn(),
@@ -83,6 +87,10 @@ const containerImage = {
   tag: "latest",
   username: null,
   password: null,
+  memoryLimitMb: null,
+  cpuLimit: null,
+  healthcheckCommand: null,
+  healthcheckStartPeriodSeconds: 60,
 };
 
 const CREATED_AT = new Date("2026-09-01T00:00:00Z");
@@ -241,6 +249,10 @@ describe("cluster whose container was removed", () => {
         tag: "latest",
         username: null,
         password: null,
+        memoryLimitMb: null,
+        cpuLimit: null,
+        healthcheckCommand: null,
+        healthcheckStartPeriodSeconds: 60,
       },
     });
     vi.mocked(EnvironmentVariableRepository.findMany).mockResolvedValue([
@@ -684,8 +696,14 @@ describe("cluster redeploy", () => {
   });
 
   it("saves the deployed tag once every cluster runs it", async () => {
-    const { finished } = await ClusterService.redeploy("2.0");
+    const { deployed, finished } = await ClusterService.redeploy("2.0");
 
+    expect(deployed).toEqual({
+      botId: "bot",
+      serverName: "docker.io",
+      image: "library/alpine",
+      tag: "2.0",
+    });
     await expect(finished).resolves.toEqual({ failure: null });
     expect(DockerService.create).toHaveBeenCalledWith(
       expect.objectContaining({ Image: "docker.io/library/alpine:2.0" }),
@@ -704,6 +722,7 @@ describe("cluster redeploy", () => {
     await expect(finished).resolves.toEqual({
       failure:
         "Cluster 2 could not run docker.io/library/alpine:2.0, the container exited with code 1. Every cluster went back to the previous version",
+      restored: true,
     });
     expect(Object.fromEntries(containers)).toEqual({
       "bot-0": "old-0",
@@ -718,6 +737,27 @@ describe("cluster redeploy", () => {
     expect(AlertService.deploymentFailed).toHaveBeenCalledWith(
       2,
       "Could not run docker.io/library/alpine:2.0: the container exited with code 1. Every cluster went back to the previous version",
+    );
+  });
+
+  it("says when a cluster could not go back to its previous container", async () => {
+    vi.mocked(DockerService.waitUntilReady)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("the container exited with code 1"));
+    vi.mocked(DockerService.startContainer).mockImplementation((id) =>
+      id === "old-0" ? Promise.reject(new Error("no such container")) : Promise.resolve(),
+    );
+
+    const { finished } = await ClusterService.redeploy("2.0");
+
+    await expect(finished).resolves.toEqual({
+      failure:
+        "Cluster 2 could not run docker.io/library/alpine:2.0, the container exited with code 1. Some clusters could not go back to the previous version",
+      restored: false,
+    });
+    expect(AlertService.deploymentFailed).toHaveBeenCalledWith(
+      2,
+      "Could not run docker.io/library/alpine:2.0: the container exited with code 1. Some clusters could not go back to the previous version",
     );
   });
 
@@ -777,5 +817,117 @@ describe("cluster redeploy", () => {
     expect(ClusterRepository.updateContainerIdById).toHaveBeenCalledWith("old-1", 1);
     expect(DockerService.startContainer).toHaveBeenCalledWith("old-0");
     expect(DockerService.startContainer).toHaveBeenCalledWith("old-1");
+  });
+});
+
+describe("cluster runtime", () => {
+  const limited = {
+    ...containerImage,
+    memoryLimitMb: 512,
+    cpuLimit: 1.5,
+    healthcheckCommand: "test -f /tmp/healthy",
+    healthcheckStartPeriodSeconds: 90,
+  };
+
+  beforeEach(() => {
+    vi.mocked(BotRepository.findFirstIdTokenAndTotalShards).mockResolvedValue({
+      id: "bot",
+      token: "token",
+      totalShards: 1,
+    });
+    vi.mocked(BotRepository.findFirstIdAndToken).mockResolvedValue({ id: "bot", token: "token" });
+    vi.mocked(EnvironmentVariableRepository.findMany).mockResolvedValue([]);
+    vi.mocked(ClusterRepository.findManyWithContainerId).mockResolvedValue([
+      { id: 0, shardIds: [0], desiredStatus: "RUNNING", containerId: "old-0" },
+    ]);
+    vi.mocked(DockerService.create).mockResolvedValue({ Id: "new-0", Warnings: [] });
+    vi.mocked(DockerService.containerStates).mockResolvedValue(new Map());
+  });
+
+  it("creates the containers with the limits and the healthcheck", async () => {
+    vi.mocked(ContainerImageRepository.findFirst).mockResolvedValue(limited);
+
+    const { finished } = await ClusterService.redeploy();
+
+    await expect(finished).resolves.toEqual({ failure: null });
+    expect(DockerService.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        HostConfig: { Memory: 512 * 1024 * 1024, MemorySwap: 512 * 1024 * 1024, NanoCpus: 1.5e9 },
+        Healthcheck: expect.objectContaining({
+          Test: ["CMD-SHELL", "test -f /tmp/healthy"],
+          StartPeriod: 90e9,
+        }),
+      }),
+      "bot-0",
+    );
+  });
+
+  it("creates the containers without limits nor healthcheck by default", async () => {
+    vi.mocked(ContainerImageRepository.findFirst).mockResolvedValue(containerImage);
+
+    const { finished } = await ClusterService.redeploy();
+
+    await finished;
+    expect(DockerService.create).toHaveBeenCalledWith(
+      expect.objectContaining({ HostConfig: {}, Healthcheck: undefined }),
+      "bot-0",
+    );
+  });
+
+  it("waits for the clusters with the configured delay and timeout", async () => {
+    vi.mocked(ContainerImageRepository.findFirst).mockResolvedValue(containerImage);
+    vi.mocked(ContainerImageRepository.findFirstReadiness).mockResolvedValue({
+      readyDelaySeconds: 2,
+      readyTimeoutSeconds: 45,
+    });
+
+    const { finished } = await ClusterService.redeploy();
+
+    await finished;
+    expect(DockerService.waitUntilReady).toHaveBeenCalledWith("new-0", {
+      delayMs: 2_000,
+      timeoutMs: 45_000,
+    });
+  });
+
+  it("waits with the server defaults when nothing is configured", async () => {
+    vi.mocked(ContainerImageRepository.findFirst).mockResolvedValue(containerImage);
+    vi.mocked(ContainerImageRepository.findFirstReadiness).mockResolvedValue(null);
+
+    const { finished } = await ClusterService.redeploy();
+
+    await finished;
+    expect(DockerService.waitUntilReady).toHaveBeenCalledWith("new-0", {
+      delayMs: 10_000,
+      timeoutMs: 300_000,
+    });
+  });
+
+  it("keeps the clusters deployed before healthchecks existed up to date", async () => {
+    const deployment = createHash("sha256")
+      .update(JSON.stringify(["token", "docker.io/library/alpine:latest", []]))
+      .digest("hex");
+    vi.mocked(ContainerImageRepository.findFirst).mockResolvedValue({
+      ...containerImage,
+      memoryLimitMb: 512,
+    });
+    vi.mocked(DockerService.containerLabels).mockResolvedValue(
+      new Map([["old-0", { "dev.hallmaster.deployment": deployment }]]),
+    );
+
+    await expect(ClusterService.getOutdated()).resolves.toEqual([]);
+  });
+
+  it("marks the clusters outdated once the healthcheck changes", async () => {
+    vi.mocked(ContainerImageRepository.findFirst).mockResolvedValue(containerImage);
+    const { finished } = await ClusterService.redeploy();
+    await finished;
+    const [[{ Labels }]] = vi.mocked(DockerService.create).mock.calls;
+    vi.mocked(DockerService.containerLabels).mockResolvedValue(new Map([["old-0", Labels!]]));
+
+    await expect(ClusterService.getOutdated()).resolves.toEqual([]);
+
+    vi.mocked(ContainerImageRepository.findFirst).mockResolvedValue(limited);
+    await expect(ClusterService.getOutdated()).resolves.toEqual([0]);
   });
 });

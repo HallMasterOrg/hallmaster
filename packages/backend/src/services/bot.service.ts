@@ -22,6 +22,7 @@ import ClusterOperationService from "./cluster-operation.service";
 import ClusterService from "./cluster.service";
 import DiscordService from "./discord.service";
 import DockerService from "./docker.service";
+import ShardRecommendationService from "./shard-recommendation.service";
 
 export default class BotService {
   private static parseContainerImage(url: ContainerImage["url"]) {
@@ -37,7 +38,7 @@ export default class BotService {
   }
 
   public static async create({ token }: CreateBot): Promise<Bot> {
-    await DiscordService.getGatewayBot(token);
+    const { shards } = await DiscordService.getGatewayBot(token);
 
     const botCount = await BotRepository.count();
     if (botCount !== 0) throw new ConflictException({ message: "A bot is already registered" });
@@ -46,6 +47,7 @@ export default class BotService {
       id: Buffer.from(token.split(".")[0], "base64").toString("ascii"),
       token,
     });
+    ShardRecommendationService.remember(token, shards);
 
     return {
       id,
@@ -57,10 +59,11 @@ export default class BotService {
     const bot = await BotRepository.findFirstId();
     if (bot === null) throw new NotFoundException({ message: "Bot not found" });
 
-    await DiscordService.getGatewayBot(token);
+    const { shards } = await DiscordService.getGatewayBot(token);
 
     const updated = await BotRepository.updateToken({ token });
     if (updated === null) throw new NotFoundException({ message: "Bot not found" });
+    ShardRecommendationService.remember(token, shards);
 
     return {
       id: updated.id,
@@ -89,22 +92,12 @@ export default class BotService {
       return BotRepository.delete();
     });
     if (deleted === null) throw new NotFoundException({ message: "Bot not found" });
+    ShardRecommendationService.forget();
 
     return {
       id: deleted.id,
       shards: deleted.totalShards,
     };
-  }
-
-  public static async recommendedShards() {
-    const bot = await BotRepository.findFirstToken();
-    if (bot === null) {
-      throw new NotFoundException({ message: "Bot not found" });
-    }
-
-    const { shards } = await DiscordService.getGatewayBot(bot.token);
-
-    return { shards };
   }
 
   public static async discordProfile() {
