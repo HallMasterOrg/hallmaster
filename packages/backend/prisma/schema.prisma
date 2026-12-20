@@ -49,6 +49,13 @@ model ContainerImage {
   botId      String  @unique @map("bot_id")
   bot        Bot     @relation(fields: [botId], references: [id], onDelete: Cascade)
 
+  memoryLimitMb                 Int?    @map("memory_limit_mb")
+  cpuLimit                      Float?  @map("cpu_limit")
+  healthcheckCommand            String? @map("healthcheck_command")
+  healthcheckStartPeriodSeconds Int     @default(60) @map("healthcheck_start_period_seconds")
+  readyDelaySeconds             Int?    @map("ready_delay_seconds")
+  readyTimeoutSeconds           Int?    @map("ready_timeout_seconds")
+
   @@map("container_image")
 }
 

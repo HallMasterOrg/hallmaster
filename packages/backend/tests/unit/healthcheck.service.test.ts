@@ -1,0 +1,132 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import ContainerImageRepository from "#repositories/container-image.repository";
+import DockerService from "#services/docker.service";
+import HealthcheckService from "#services/healthcheck.service";
+
+vi.mock("#lib/env", () => ({
+  default: { CLUSTER_READY_DELAY_SECONDS: 10, CLUSTER_READY_TIMEOUT_SECONDS: 300 },
+}));
+
+vi.mock("#repositories/container-image.repository", () => ({
+  default: {
+    findFirstHealthcheck: vi.fn(),
+    updateHealthcheck: vi.fn(),
+  },
+}));
+
+vi.mock("#services/docker.service", () => ({
+  default: {
+    ensureImage: vi.fn(),
+    imageHealthcheck: vi.fn(),
+  },
+}));
+
+const saved = {
+  serverName: "docker.io",
+  image: "library/bot",
+  tag: "latest",
+  username: null,
+  password: null,
+  healthcheckCommand: "test -f /tmp/healthy",
+  healthcheckStartPeriodSeconds: 90,
+  readyDelaySeconds: null,
+  readyTimeoutSeconds: 600,
+};
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(ContainerImageRepository.findFirstHealthcheck).mockResolvedValue(saved);
+  vi.mocked(ContainerImageRepository.updateHealthcheck).mockResolvedValue(saved);
+  vi.mocked(DockerService.imageHealthcheck).mockResolvedValue(null);
+});
+
+describe("container healthcheck", () => {
+  it("runs the command with the shell, checking every 2 seconds while the cluster connects", () => {
+    expect(
+      HealthcheckService.containerHealthcheck({
+        healthcheckCommand: "test -f /tmp/healthy",
+        healthcheckStartPeriodSeconds: 90,
+      }),
+    ).toEqual({
+      Test: ["CMD-SHELL", "test -f /tmp/healthy"],
+      Interval: 30_000_000_000,
+      Timeout: 10_000_000_000,
+      Retries: 3,
+      StartPeriod: 90_000_000_000,
+      StartInterval: 2_000_000_000,
+    });
+  });
+
+  it("keeps the image's healthcheck without a command", () => {
+    expect(
+      HealthcheckService.containerHealthcheck({
+        healthcheckCommand: null,
+        healthcheckStartPeriodSeconds: 90,
+      }),
+    ).toBeUndefined();
+  });
+});
+
+describe("readiness", () => {
+  it("uses the configured delay and timeout", () => {
+    expect(
+      HealthcheckService.readiness({ readyDelaySeconds: 5, readyTimeoutSeconds: 120 }),
+    ).toEqual({ delayMs: 5_000, timeoutMs: 120_000 });
+  });
+
+  it("falls back to the server defaults", () => {
+    expect(
+      HealthcheckService.readiness({ readyDelaySeconds: null, readyTimeoutSeconds: 120 }),
+    ).toEqual({ delayMs: 10_000, timeoutMs: 120_000 });
+    expect(HealthcheckService.readiness(null)).toEqual({ delayMs: 10_000, timeoutMs: 300_000 });
+  });
+});
+
+describe("healthcheck settings", () => {
+  it("tells the saved settings, the image's HEALTHCHECK and the defaults", async () => {
+    vi.mocked(DockerService.imageHealthcheck).mockResolvedValue("node healthcheck.js");
+
+    await expect(HealthcheckService.get()).resolves.toEqual({
+      command: "test -f /tmp/healthy",
+      startPeriodSeconds: 90,
+      readyDelaySeconds: null,
+      readyTimeoutSeconds: 600,
+      imageHealthcheck: "node healthcheck.js",
+      defaults: { readyDelaySeconds: 10, readyTimeoutSeconds: 300 },
+    });
+    expect(DockerService.ensureImage).toHaveBeenCalledWith(saved);
+    expect(DockerService.imageHealthcheck).toHaveBeenCalledWith(saved);
+  });
+
+  it("saves an empty command as no command", async () => {
+    await HealthcheckService.update({
+      command: "",
+      startPeriodSeconds: 30,
+      readyDelaySeconds: 5,
+      readyTimeoutSeconds: null,
+    });
+
+    expect(ContainerImageRepository.updateHealthcheck).toHaveBeenCalledWith({
+      healthcheckCommand: null,
+      healthcheckStartPeriodSeconds: 30,
+      readyDelaySeconds: 5,
+      readyTimeoutSeconds: null,
+    });
+  });
+
+  it("reports a 404 without a container image", async () => {
+    vi.mocked(ContainerImageRepository.findFirstHealthcheck).mockResolvedValue(null);
+    vi.mocked(ContainerImageRepository.updateHealthcheck).mockResolvedValue(null);
+
+    await expect(HealthcheckService.get()).rejects.toMatchObject({ status: 404 });
+    await expect(
+      HealthcheckService.update({
+        command: null,
+        startPeriodSeconds: 60,
+        readyDelaySeconds: null,
+        readyTimeoutSeconds: null,
+      }),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+});

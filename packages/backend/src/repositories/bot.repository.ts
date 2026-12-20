@@ -43,7 +43,17 @@ export default class BotRepository {
         token: true,
         totalShards: true,
         containerImage: {
-          select: { image: true, tag: true, serverName: true, username: true, password: true },
+          select: {
+            image: true,
+            tag: true,
+            serverName: true,
+            username: true,
+            password: true,
+            memoryLimitMb: true,
+            cpuLimit: true,
+            healthcheckCommand: true,
+            healthcheckStartPeriodSeconds: true,
+          },
         },
       },
     });

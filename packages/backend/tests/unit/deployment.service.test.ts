@@ -24,6 +24,10 @@ const saved = {
   tag: "1.0",
   username: "ci",
   password: "secret",
+  memoryLimitMb: null,
+  cpuLimit: null,
+  healthcheckCommand: null,
+  healthcheckStartPeriodSeconds: 60,
 };
 
 function rollout() {

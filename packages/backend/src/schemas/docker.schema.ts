@@ -49,3 +49,11 @@ export const DockerEventLineSchema = z
     }
   })
   .pipe(DockerEventSchema);
+
+export const DockerImageInspectSchema = z.object({
+  Config: z
+    .object({
+      Healthcheck: z.object({ Test: z.array(z.string()).default([]) }).nullish(),
+    })
+    .prefault({}),
+});

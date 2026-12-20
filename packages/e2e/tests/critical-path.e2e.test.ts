@@ -82,6 +82,14 @@ function containerEnvironment(clusterId: number) {
   return JSON.parse(output.toString()) as string[];
 }
 
+function inspectContainer(clusterId: number, format: string) {
+  return execFileSync("docker", ["inspect", "--format", format, `${BOT_ID}-${clusterId}`])
+    .toString()
+    .trim();
+}
+
+const MB = 1024 * 1024;
+
 describe("first visit", () => {
   it("sends the first visitor of a new instance to the setup page", async () => {
     await page.goto("/clusters");
@@ -387,6 +395,61 @@ describe("redeploy", () => {
     await visible(clusterRow(page, 0).getByText("running", { exact: true }));
     await visible(clusterRow(page, 1).getByText("running", { exact: true }));
     expect(await page.getByText("outdated").count()).toBe(0);
+  });
+});
+
+describe("resources", () => {
+  it("limits the memory of the running clusters, then lifts the limit", async () => {
+    await page.goto("/settings");
+    const resources = page.getByRole("form", { name: "Resources" });
+    const memory = resources.getByLabel("Memory limit");
+
+    await memory.fill("256");
+    await resources.getByRole("button", { name: "Save the limits" }).click();
+    await visible(page.getByText("Limits applied"));
+
+    expect(inspectContainer(0, "{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}")).toBe(
+      `${256 * MB} ${256 * MB}`,
+    );
+    expect(inspectContainer(1, "{{.HostConfig.Memory}}")).toBe(`${256 * MB}`);
+
+    await memory.fill("");
+    await resources.getByRole("button", { name: "Save the limits" }).click();
+
+    await expect
+      .poll(() => Number(inspectContainer(0, "{{.HostConfig.Memory}}")))
+      .toBeGreaterThan(256 * MB);
+    expect(Number(inspectContainer(1, "{{.HostConfig.Memory}}"))).toBeGreaterThan(256 * MB);
+    await page.reload();
+    await expect.poll(() => resources.getByLabel("Memory limit").inputValue()).toBe("");
+  });
+});
+
+describe("healthcheck", () => {
+  it("waits for the healthcheck of each redeployed cluster", async () => {
+    await page.goto("/settings");
+    await visible(page.getByText("The image has no HEALTHCHECK"));
+
+    const healthcheck = page.getByRole("form", { name: "Healthcheck" });
+    await healthcheck.getByLabel("Healthcheck command").fill("test -f /etc/nginx/nginx.conf");
+    await healthcheck.getByRole("button", { name: "Save the healthcheck" }).click();
+    await visible(page.getByText("Healthcheck saved"));
+    await visible(page.getByText("Changes not deployed to 2 clusters"));
+
+    await page.getByRole("button", { name: "Redeploy clusters" }).click();
+    await page.getByRole("button", { name: "Confirm action" }).click();
+    await visible(page.getByText("Redeploying the clusters"));
+    await page.getByText("Changes not deployed").waitFor({ state: "hidden" });
+
+    expect(inspectContainer(0, "{{json .Config.Healthcheck.Test}}")).toBe(
+      '["CMD-SHELL","test -f /etc/nginx/nginx.conf"]',
+    );
+    expect(inspectContainer(0, "{{.State.Health.Status}}")).toBe("healthy");
+    await expect.poll(() => inspectContainer(1, "{{.State.Health.Status}}")).toBe("healthy");
+
+    await page.goto("/clusters");
+    await visible(clusterRow(page, 0).getByText("running", { exact: true }));
+    await visible(clusterRow(page, 1).getByText("running", { exact: true }));
   });
 });
 
