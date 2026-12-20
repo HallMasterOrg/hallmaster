@@ -32,7 +32,7 @@ const alertController = new Hono()
     "/",
     describeRoute({
       tags,
-      description: "Get the alerts raised on the clusters",
+      description: "Get the alerts raised on the clusters and the bot",
       responses: {
         200: {
           description: "OK",

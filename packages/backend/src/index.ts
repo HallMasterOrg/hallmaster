@@ -4,6 +4,7 @@ import env from "#lib/env";
 import AlertService from "#services/alert.service";
 import ClusterService from "#services/cluster.service";
 import MetricsService from "#services/metrics.service";
+import ShardRecommendationService from "#services/shard-recommendation.service";
 
 import app from "./app";
 
@@ -22,6 +23,8 @@ ClusterService.recover().catch((error: unknown) => {
 });
 
 AlertService.watch();
+
+ShardRecommendationService.start();
 
 MetricsService.start({
   intervalSeconds: env.METRICS_INTERVAL_SECONDS,

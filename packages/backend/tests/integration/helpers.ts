@@ -6,6 +6,7 @@ import socket from "#lib/docker";
 import type { DiscordUser } from "#schemas/discord.schema";
 import ClusterOperationService from "#services/cluster-operation.service";
 import DiscordService from "#services/discord.service";
+import ShardRecommendationService from "#services/shard-recommendation.service";
 
 import app from "../../src/app";
 
@@ -75,6 +76,7 @@ export async function removeContainerOutsideHallMaster(clusterId: number) {
 export async function resetState() {
   await settled();
   await prisma.$executeRawUnsafe('TRUNCATE "User", "bot" CASCADE');
+  ShardRecommendationService.forget();
 
   const leftovers = await containers.list({ all: true, filters: { name: [`${BOT_ID}-`] } });
   for (const container of leftovers) {

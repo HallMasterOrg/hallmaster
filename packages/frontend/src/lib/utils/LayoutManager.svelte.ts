@@ -84,6 +84,10 @@ export class LayoutManager {
     );
   }
 
+  public get savedShards(): number {
+    return this.data.flatMap(({ shardIds }) => shardIds).length;
+  }
+
   public get maxShardId(): number {
     return Math.max(...this.clusters.flatMap(({ current }) => Array.from(current)), -1);
   }
@@ -101,6 +105,26 @@ export class LayoutManager {
 
     cluster.clear();
     if (isAdded) this.clusters.splice(index, 1);
+  }
+
+  public distribute(total: number) {
+    const clusters = this.clusters.filter(({ state }) => state !== "deleted");
+    if (clusters.length === 0) {
+      this.add(total);
+      return;
+    }
+
+    const size = Math.floor(total / clusters.length);
+    const extra = total % clusters.length;
+    let first = 0;
+
+    for (const [index, cluster] of clusters.entries()) {
+      const length = size + (index < extra ? 1 : 0);
+      cluster.current = new Set(Array.from({ length }, (_, offset) => first + offset));
+      first += length;
+    }
+
+    for (const cluster of this.clusters) cluster.update();
   }
 
   public reset() {

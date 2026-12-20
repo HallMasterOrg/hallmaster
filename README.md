@@ -15,6 +15,7 @@ HallMaster is an open-source platform designed to centralize the orchestration a
 - Shows the live status, logs, CPU and memory of each cluster, and the total for the bot.
 - Keeps the CPU and memory of the clusters for 7 days, and shows them over the last hour, 6 hours, 24 hours or 7 days.
 - Raises an alert when a cluster that should run stops, keeps crashing, runs out of memory or fails a deployment.
+- Checks every 6 hours how many shards Discord recommends for the bot. When it is more than the bot runs, it raises an alert, warns on the Layout page and offers a layout with the recommended shards spread evenly over the current clusters ("Use N shards"), which you review and save yourself.
 - Starts and redeploys the clusters one by one, each once the previous one is ready, and brings every cluster back to the previous version when a redeploy fails (see [Deployments](#deployments)).
 - Deploys a new tag of the bot image when your CI calls a webhook (see [Deploy from your CI](#deploy-from-your-ci)).
 
