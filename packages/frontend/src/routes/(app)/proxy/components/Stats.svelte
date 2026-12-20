@@ -154,7 +154,7 @@
     </div>
     <p class="text-xs text-surface-700-300">
       Cloudflare bans the IP for an hour past {count(current.invalid.limit)}. From 75% the proxy
-      slows the failing routes down, from 95% it answers them itself.
+      slows the failing routes down, from 95% it answers every request itself except interactions.
     </p>
   </div>
 

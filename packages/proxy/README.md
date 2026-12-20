@@ -9,7 +9,7 @@ The backend runs it for you once it is turned on in the dashboard: you do not ne
 - **Global limit.** Requests of a token leave at most `PROXY_GLOBAL_LIMIT` times per second (a sliding window of one second plus 50 ms for the network jitter). A global `429` from Discord holds every request of the token until its `Retry-After`. Webhooks and interactions skip the global limit, as on Discord.
 - **Route limits.** The proxy learns each bucket from the `X-RateLimit-*` headers, per major parameter (channel, guild, webhook), and queues the requests that would go over it. A bucket it does not know yet lets one request through to learn it.
 - **Bounded waits.** A request that would wait longer than `PROXY_MAX_WAIT` gets a `429` right away, shaped like Discord's (`retry_after`, `Retry-After`, `X-RateLimit-Scope`), with `X-Hallmaster-Proxy: queue`.
-- **Invalid requests.** `401`, `403` and non-shared `429` answers are counted over 10 minutes. From 75% of `PROXY_INVALID_LIMIT` the routes that failed recently are slowed down, from 95% the proxy answers them itself (interactions still go through). A token Discord refused is blocked for a minute, an unknown webhook for five.
+- **Invalid requests.** `401`, `403` and non-shared `429` answers are counted over 10 minutes. From 75% of `PROXY_INVALID_LIMIT` the routes that failed recently are slowed down. From 95% the proxy answers every request itself with a `429`, except interactions, until the count goes back under it. A token Discord refused is blocked for a minute, and a webhook Discord reports as unknown (code `10015`) for five.
 - **Zero-downtime swaps.** The public port is opened with `SO_REUSEPORT`, so a new proxy can listen beside the old one in the same network namespace. On `SIGTERM` the proxy stops accepting, finishes its requests and exits.
 
 ## Configuration
@@ -41,7 +41,9 @@ The backend runs it for you once it is turned on in the dashboard: you do not ne
 - `hallmaster-proxy` runs `proxy pause`. It never changes: it holds the address the clusters call, on the `hallmaster-proxy` network, and publishes the two admin ports on `127.0.0.1`.
 - `hallmaster-proxy-9090` or `hallmaster-proxy-9091` is the proxy itself, in the network namespace of the container above, with its admin port on 9090 or 9091.
 
-To update, the backend starts the proxy in the free slot, waits until it is healthy, then stops the old one. Both listen on 8080 in between, so no request is refused. When HallMaster itself runs in a container, it joins the `hallmaster-proxy` network to read the stats.
+To update, the backend starts the proxy in the free slot, waits until it is healthy, then stops the old one. Both listen on 8080 in between, so no request is refused. The new proxy starts with empty buckets and learns them again from Discord's headers.
+
+The clusters only get `DISCORD_API_URL` while a proxy is healthy. When it cannot start after being turned on, the backend turns it back off and answers `424` with the reason. When HallMaster itself runs in a container, it joins the `hallmaster-proxy` network to read the stats.
 
 The backend settings:
 

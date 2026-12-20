@@ -267,6 +267,24 @@ func TestUnknownWebhookStopsReachingDiscord(t *testing.T) {
 	}
 }
 
+func TestOtherWebhook404sKeepReachingDiscord(t *testing.T) {
+	discord := discordmock.New(discordmock.Config{GlobalLimit: 1000, BucketLimit: 100})
+	f := newFixture(t, discord, 1000, time.Second, true)
+	client := cluster()
+
+	for range 3 {
+		if resp := f.do(t, client, http.MethodPost, "/api/v10/webhooks/5/token?thread_id="+discordmock.DeletedThread, ""); resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("status = %d", resp.StatusCode)
+		}
+	}
+	if resp := f.do(t, client, http.MethodPost, "/api/v10/webhooks/5/token", ""); resp.StatusCode != http.StatusOK {
+		t.Fatalf("the webhook was blocked after a 404 on a deleted thread: %d", resp.StatusCode)
+	}
+	if discord.NotFound.Load() != 3 {
+		t.Fatalf("Discord saw %d requests for the deleted thread", discord.NotFound.Load())
+	}
+}
+
 func TestUnreachableDiscordAnswers502(t *testing.T) {
 	f := newFixture(t, http.NotFoundHandler(), 50, time.Second, true)
 	target, _ := url.Parse("http://127.0.0.1:1")

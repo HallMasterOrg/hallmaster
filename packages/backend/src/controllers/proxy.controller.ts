@@ -49,6 +49,18 @@ const proxyController = new Hono()
             },
           },
         },
+        424: {
+          description: "Failed Dependency",
+          content: {
+            "application/json": {
+              schema: resolver(ApiErrorSchema),
+              example: {
+                message:
+                  "The proxy could not start: Docker Engine API returned a 500 pull access denied",
+              },
+            },
+          },
+        },
       },
     }),
     validator("json", ProxySettingsSchema),

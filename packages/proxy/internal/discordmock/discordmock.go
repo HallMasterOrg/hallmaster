@@ -12,7 +12,10 @@ import (
 	"time"
 )
 
-const InvalidToken = "Bot invalid"
+const (
+	InvalidToken  = "Bot invalid"
+	DeletedThread = "404"
+)
 
 type Config struct {
 	GlobalLimit  int
@@ -72,6 +75,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(path, "/webhooks/404/"):
 		s.NotFound.Add(1)
 		writeJSON(w, http.StatusNotFound, `{"message": "Unknown Webhook", "code": 10015}`)
+		return
+	case webhook && r.URL.Query().Get("thread_id") == DeletedThread:
+		s.NotFound.Add(1)
+		writeJSON(w, http.StatusNotFound, `{"message": "Unknown Channel", "code": 10003}`)
 		return
 	case interaction:
 		w.WriteHeader(http.StatusNoContent)

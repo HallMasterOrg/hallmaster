@@ -27,6 +27,9 @@ HallMaster is an open-source platform designed to centralize the orchestration a
 - It does not scale or reshard on its own: you change the cluster layout by hand.
 - Changing the bot token, the image or the environment variables in the settings does not restart the running clusters. Redeploy them from the settings to apply the new values.
 - Deployments are not free of downtime: each cluster is stopped while its new container starts and connects its shards. The other clusters keep running.
+- The Discord API proxy only limits the bots that read `DISCORD_API_URL` (see [Discord API proxy](#discord-api-proxy)). A bot that ignores it keeps calling Discord directly, outside the shared limits.
+- There is no alert yet when the proxy goes down. Its containers restart on their own, and the Proxy page shows its state.
+- When the proxy is updated, the new version starts with empty buckets and an empty count of invalid requests: the rate limit state is not handed over.
 
 ## Features
 
@@ -140,6 +143,8 @@ docker compose up -d
 
 The dashboard listens on `4411`, the backend on `3000` and PostgreSQL on `127.0.0.1:5432`. When a port is taken, set `HALLMASTER_BACKEND_PORT` or `HALLMASTER_DATABASE_PORT` in a `.env` file next to `docker-compose.yml`.
 
+The [Discord API proxy](#discord-api-proxy) runs the public `ghcr.io/hallmasterorg/hallmaster-proxy` image by default. On a host that cannot reach ghcr.io, build it from `packages/proxy` (`docker build -t hallmaster-proxy packages/proxy`) and set `PROXY_IMAGE=hallmaster-proxy` in `secrets/backend/.env.production`.
+
 ## Deployments
 
 HallMaster never restarts every cluster at once. Saving a layout starts the clusters one by one, and a redeploy (from the settings or from your CI) replaces them one by one: it stops a cluster, starts its new container, waits until it is ready, then moves on to the next one. Each cluster is down while its new container starts, but the bot never runs two containers for the same shards, so it never receives an event twice.
@@ -209,19 +214,19 @@ Register `localhost:5055/bot:v1` with the same credentials in the dashboard and 
 
 Every cluster of a bot shares the same token, so they share its rate limits too: 50 requests per second for the whole bot, the limits of each route, and the 10,000 invalid requests per 10 minutes after which Cloudflare bans the IP for an hour. Clusters that each follow the limits on their own still go over them together.
 
-Turn the proxy on from the Proxy page of the dashboard. HallMaster then runs it in its own containers, next to the clusters, and gives every cluster deployed afterwards `DISCORD_API_URL=http://hallmaster-proxy:8080/api`. Redeploy the clusters to apply it. Your bot opts in by sending its REST calls there:
+Turn the proxy on from the Proxy page of the dashboard. HallMaster then runs it in its own containers, next to the clusters, and gives every cluster deployed afterwards `DISCORD_API_URL=http://hallmaster-proxy:8080/api`. Redeploy the clusters to apply it. Your bot opts in by sending its REST calls there, with Discord as the fallback for the clusters deployed while the proxy is off:
 
 ```js
 // discord.js
-new Client({ intents, rest: { api: process.env.DISCORD_API_URL } });
+new Client({ intents, rest: { api: process.env.DISCORD_API_URL ?? "https://discord.com/api" } });
 ```
 
 ```py
 # discord.py
-discord.http.Route.BASE = os.environ["DISCORD_API_URL"] + "/v10"
+discord.http.Route.BASE = os.environ.get("DISCORD_API_URL", "https://discord.com/api") + "/v10"
 ```
 
-The proxy queues the requests of every cluster so that the bot stays under its global limit (set on the Proxy page, 50 unless Discord raised it) and under the limits Discord announces for each route. A request that would have to wait more than 5 seconds gets a `429` from the proxy, in the same format as Discord's, with an `X-Hallmaster-Proxy` header. Webhooks and interactions do not count against the global limit. When invalid requests pile up, the proxy slows the failing routes down, then answers them itself before Cloudflare bans the IP. The page shows the traffic, the rate limits, the latency and the busiest routes.
+The proxy queues the requests of every cluster so that the bot stays under its global limit (set on the Proxy page, 50 unless Discord raised it) and under the limits Discord announces for each route. A request that would have to wait more than 5 seconds gets a `429` from the proxy, in the same format as Discord's, with an `X-Hallmaster-Proxy` header. Webhooks and interactions do not count against the global limit. When invalid requests pile up, the proxy first slows down the routes that failed recently. Close to the limit, it answers every request itself, except interactions, until the count goes back down, so that Cloudflare never bans the IP. The page shows the traffic, the rate limits, the latency and the busiest routes.
 
 Restarting or updating the dashboard does not cut the bots off: the proxy runs in its own containers with a restart policy. Its network address belongs to a container that never changes. The proxy itself runs inside that container's network, so updating it (the Update button, or a new `PROXY_IMAGE`) starts the new version beside the old one, and the old one stops only once the new one is ready. No request is refused during the swap. See [`packages/proxy`](packages/proxy/README.md) for the details.
 

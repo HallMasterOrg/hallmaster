@@ -9,15 +9,15 @@
   let libraries = $derived([
     {
       name: "discord.js",
-      code: `new Client({\n  intents,\n  rest: { api: process.env.${variable} },\n});`,
+      code: `new Client({\n  intents,\n  rest: { api: process.env.${variable} ?? "https://discord.com/api" },\n});`,
     },
     {
       name: "discord.py",
-      code: `from discord import http\n\nhttp.Route.BASE = os.environ["${variable}"] + "/v10"`,
+      code: `import os\n\nfrom discord import http\n\nhttp.Route.BASE = os.environ.get("${variable}", "https://discord.com/api") + "/v10"`,
     },
     {
       name: "JDA",
-      code: `RestConfig config = new RestConfig()\n  .setBaseUrl(System.getenv("${variable}") + "/v10/");\n\nJDABuilder.createDefault(token).setRestConfig(config);`,
+      code: `String api = Objects.requireNonNullElse(System.getenv("${variable}"), "https://discord.com/api");\nRestConfig config = new RestConfig().setBaseUrl(api + "/v10/");\n\nJDABuilder.createDefault(token).setRestConfig(config);`,
     },
   ]);
   let selected = $state(0);
@@ -33,7 +33,8 @@
 <p class="text-sm">
   Every cluster gets
   <code class="code">{variable}={apiUrl}</code>
-  when the proxy is on. Bots that leave it unused keep calling Discord directly.
+  when the proxy is on. Keep Discord as the fallback: the clusters deployed while the proxy is off don't
+  get the variable, and bots that leave it unused keep calling Discord directly.
 </p>
 
 <div class="overflow-hidden rounded-container border border-surface-200-800">

@@ -1,7 +1,10 @@
 package server
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -13,6 +16,11 @@ import (
 	"github.com/hallmasterorg/hallmaster/packages/proxy/internal/ratelimit"
 	"github.com/hallmasterorg/hallmaster/packages/proxy/internal/route"
 	"github.com/hallmasterorg/hallmaster/packages/proxy/internal/stats"
+)
+
+const (
+	maxErrorBody       = 4 << 10
+	unknownWebhookCode = 10015
 )
 
 var hopHeaders = []string{
@@ -115,6 +123,15 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	ticket.Complete(&feedback)
 	invalid := p.observe(token, &r, &feedback)
 
+	body := io.Reader(resp.Body)
+	if p.guard != nil && resp.StatusCode == http.StatusNotFound && r.Kind == route.Webhook {
+		head, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
+		if discordCode(resp.Header, head) == unknownWebhookCode {
+			p.guard.ObserveUnknownWebhook(&r)
+		}
+		body = io.MultiReader(bytes.NewReader(head), resp.Body)
+	}
+
 	p.stats.Status(resp.StatusCode)
 	routeStats.Record(resp.StatusCode, ticket.Waited, invalid)
 
@@ -124,7 +141,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	}
 	removeHopHeaders(header)
 	w.WriteHeader(resp.StatusCode)
-	if _, err := io.Copy(w, resp.Body); err != nil && req.Context().Err() == nil {
+	if _, err := io.Copy(w, body); err != nil && req.Context().Err() == nil {
 		p.logger.Debug("copy upstream body", "route", r.Template(), "err", err)
 	}
 }
@@ -166,9 +183,6 @@ func (p *Proxy) observe(token uint64, r *route.Route, f *ratelimit.Feedback) boo
 	if p.guard == nil {
 		return false
 	}
-	if f.Status == http.StatusNotFound {
-		p.guard.ObserveUnknownWebhook(r)
-	}
 	invalid := p.guard.Observe(token, r, f.Status, f.Scope == ratelimit.ScopeShared)
 	if invalid {
 		p.stats.Invalid.Add(1)
@@ -204,6 +218,24 @@ func (p *Proxy) block(routeStats *stats.Route, status int) {
 	p.stats.LocalRejected.Add(1)
 	p.stats.Status(status)
 	routeStats.Block()
+}
+
+func discordCode(header http.Header, body []byte) int {
+	reader := io.Reader(bytes.NewReader(body))
+	if header.Get("Content-Encoding") == "gzip" {
+		unzipped, err := gzip.NewReader(reader)
+		if err != nil {
+			return 0
+		}
+		reader = unzipped
+	}
+	var payload struct {
+		Code int `json:"code"`
+	}
+	if json.NewDecoder(io.LimitReader(reader, maxErrorBody)).Decode(&payload) != nil {
+		return 0
+	}
+	return payload.Code
 }
 
 func tokenKey(h http.Header) uint64 {

@@ -382,7 +382,8 @@ describe("proxy settings", () => {
     );
   });
 
-  it("gives the clusters the URL of the proxy only when it is on", async () => {
+  it("gives the clusters the URL of the proxy only when it is on and healthy", async () => {
+    containers = [sandbox, proxy("proxy", "any")];
     givenSettings(false);
     await expect(ProxyService.routing()).resolves.toBeNull();
 
@@ -391,6 +392,54 @@ describe("proxy settings", () => {
       url: "http://hallmaster-proxy:8080/api",
       network: "hallmaster-proxy",
     });
+  });
+
+  it("keeps the clusters on Discord while no proxy is healthy", async () => {
+    givenSettings(true);
+    await expect(ProxyService.routing()).resolves.toBeNull();
+
+    containers = [sandbox, proxy("proxy", "any")];
+    vi.mocked(DockerService.inspectContainer).mockResolvedValue({
+      State: { Running: true, Health: { Status: "unhealthy" } },
+    } as unknown as DockerContainer);
+    await expect(ProxyService.routing()).resolves.toBeNull();
+
+    containers = [{ ...sandbox, State: "exited" }, proxy("proxy", "any")];
+    vi.mocked(DockerService.inspectContainer).mockImplementation((id) =>
+      Promise.resolve(inspected(id)),
+    );
+    await expect(ProxyService.routing()).resolves.toBeNull();
+  });
+
+  it("turns the proxy back off when it cannot start", async () => {
+    vi.mocked(ProxySettingsRepository.find)
+      .mockResolvedValueOnce({ id: 1, enabled: false, globalLimit: 50, adminToken: "admin-token" })
+      .mockResolvedValue({ id: 1, enabled: true, globalLimit: 50, adminToken: "admin-token" });
+    vi.mocked(DockerService.imageId).mockResolvedValue(undefined);
+    vi.mocked(ProxySettingsRepository.upsert).mockImplementation((data) => {
+      givenSettings(data.enabled, data.globalLimit);
+      return Promise.resolve(undefined as never);
+    });
+
+    await expect(ProxyService.update({ enabled: true, globalLimit: 50 })).rejects.toMatchObject({
+      status: 424,
+      message: expect.stringContaining("could not be found") as string,
+    });
+    expect(ProxySettingsRepository.upsert).toHaveBeenLastCalledWith(
+      { enabled: false, globalLimit: 50 },
+      "admin-token",
+    );
+    await expect(ProxyService.routing()).resolves.toBeNull();
+  });
+
+  it("keeps the proxy on when a change fails while it already runs", async () => {
+    givenSettings(true);
+    vi.mocked(DockerService.imageId).mockResolvedValue(undefined);
+
+    await expect(ProxyService.update({ enabled: true, globalLimit: 70 })).resolves.toMatchObject({
+      error: expect.stringContaining("could not be found") as string,
+    });
+    expect(ProxySettingsRepository.upsert).toHaveBeenCalledTimes(1);
   });
 
   it("counts the clusters deployed through the proxy", async () => {

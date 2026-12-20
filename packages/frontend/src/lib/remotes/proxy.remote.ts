@@ -10,7 +10,12 @@ export const getProxy = query(async () => unwrap(api().proxy.$get(), loginRequir
 export const getProxyStats = query(async () => unwrap(api().proxy.stats.$get(), loginRequired));
 
 export const updateProxy = command(ProxySettingsSchema, async (json) => {
-  getProxy().set(await unwrap(api().proxy.$put({ json }), loginRequired));
+  try {
+    getProxy().set(await unwrap(api().proxy.$put({ json }), loginRequired));
+  } catch (error) {
+    await getProxy().refresh();
+    throw error;
+  }
   await Promise.all([getProxyStats().refresh(), getOutdatedClusters().refresh()]);
 });
 

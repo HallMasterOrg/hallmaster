@@ -25,10 +25,7 @@ func (g *global) reserve(now int64, limit int, maxWait int64) (int64, bool) {
 	defer g.mu.Unlock()
 
 	if len(g.departures) != limit {
-		g.departures = make([]int64, limit)
-		for i := range g.departures {
-			g.departures[i] = longAgo
-		}
+		g.departures = resize(g.departures, g.next, limit)
 		g.next = 0
 	}
 
@@ -46,4 +43,16 @@ func (g *global) block(until int64) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.blockedUntil = max(g.blockedUntil, until)
+}
+
+func resize(departures []int64, next, limit int) []int64 {
+	resized := make([]int64, limit)
+	for i := range resized {
+		resized[i] = longAgo
+	}
+	kept := min(len(departures), limit)
+	for i := range kept {
+		resized[limit-kept+i] = departures[(next+len(departures)-kept+i)%len(departures)]
+	}
+	return resized
 }

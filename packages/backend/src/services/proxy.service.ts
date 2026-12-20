@@ -4,6 +4,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import type { DockerContainerSummary } from "@hallmaster/docker.js";
 
+import { FailedDependancyException } from "#exceptions/http-exceptions";
 import env from "#lib/env";
 import ClusterRepository from "#repositories/cluster.repository";
 import ProxySettingsRepository from "#repositories/proxy-settings.repository";
@@ -404,6 +405,8 @@ export default class ProxyService {
         this.error = this.reason(error);
         this.forget();
       }
+
+      return this.error;
     });
   }
 
@@ -424,11 +427,22 @@ export default class ProxyService {
     this.controller = new AbortController();
   }
 
-  public static async routing(): Promise<ProxyRouting | null> {
-    const { enabled } = await this.settings();
-    if (!enabled) return null;
+  private static async healthy(proxies: DockerContainerSummary[]) {
+    const health = await Promise.all(
+      this.running(proxies).map(
+        async ({ Id }) => (await DockerService.inspectContainer(Id))?.State.Health?.Status,
+      ),
+    );
 
-    await DockerService.ensureNetwork(NETWORK, { [PROXY_LABEL]: SANDBOX });
+    return health.includes("healthy");
+  }
+
+  public static async routing(): Promise<ProxyRouting | null> {
+    const [{ enabled }, { sandbox, proxies }] = await Promise.all([
+      this.settings(),
+      this.containers(),
+    ]);
+    if (!enabled || sandbox?.State !== "running" || !(await this.healthy(proxies))) return null;
 
     return { url: PROXY_API_URL, network: NETWORK };
   }
@@ -478,11 +492,15 @@ export default class ProxyService {
 
   public static async update(settings: ProxySettings) {
     const existing = await ProxySettingsRepository.find();
-    await ProxySettingsRepository.upsert(
-      settings,
-      existing?.adminToken ?? randomBytes(32).toString("hex"),
-    );
-    await this.reconcile();
+    const adminToken = existing?.adminToken ?? randomBytes(32).toString("hex");
+    await ProxySettingsRepository.upsert(settings, adminToken);
+
+    const error = await this.reconcile();
+    if (error !== null && settings.enabled && existing?.enabled !== true) {
+      await ProxySettingsRepository.upsert({ ...settings, enabled: false }, adminToken);
+      await this.reconcile();
+      throw new FailedDependancyException({ message: `The proxy could not start: ${error}` });
+    }
 
     return this.get();
   }
