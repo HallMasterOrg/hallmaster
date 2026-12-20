@@ -152,8 +152,8 @@
       <Switch.HiddenInput />
     </Switch>
     <p class="text-xs text-surface-700-300">
-      Redeploys the last successful deployment of the saved image. If it fails too, HallMaster stops
-      there.
+      A failed deploy already brings every cluster back to its previous container. When that fails
+      too, HallMaster redeploys the last successful deployment of the saved image, once.
     </p>
 
     {#snippet pending()}
