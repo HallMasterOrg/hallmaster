@@ -21,6 +21,7 @@ import type { EnvironmentVariables } from "#schemas/environment.schema";
 import AlertService from "./alert.service";
 import ClusterOperationService from "./cluster-operation.service";
 import DockerService from "./docker.service";
+import ShardRecommendationService from "./shard-recommendation.service";
 
 type PendingStatus = Extract<ClusterStatus, "STARTING" | "UPDATING" | "WAITING">;
 type ContainerImageReference = Pick<ContainerImage, "serverName" | "image" | "tag">;
@@ -544,6 +545,7 @@ export default class ClusterService {
       () => this.applyLayout(clusters),
       (started) => this.startOneByOne(started),
     );
+    await this.alert(ShardRecommendationService.check());
 
     return this.getAll();
   }

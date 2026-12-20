@@ -1,0 +1,5 @@
+-- AlterEnum
+ALTER TYPE "AlertKind" ADD VALUE 'MORE_SHARDS_RECOMMENDED';
+
+-- AlterTable
+ALTER TABLE "alert" ALTER COLUMN "cluster_id" DROP NOT NULL;

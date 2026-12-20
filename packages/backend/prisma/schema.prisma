@@ -100,12 +100,13 @@ enum AlertKind {
   CRASH_LOOP
   OOM_KILLED
   DEPLOY_FAILED
+  MORE_SHARDS_RECOMMENDED
 }
 
 model Alert {
   id         String    @id @default(uuid())
   botId      String    @map("bot_id")
-  clusterId  Int       @map("cluster_id")
+  clusterId  Int?      @map("cluster_id")
   kind       AlertKind
   message    String
   startedAt  DateTime  @default(now()) @map("started_at")

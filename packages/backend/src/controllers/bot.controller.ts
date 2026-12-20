@@ -15,6 +15,7 @@ import {
 import { EnvironmentSchema } from "#schemas/environment.schema";
 import { ApiErrorSchema } from "#schemas/error.schema";
 import BotService from "#services/bot.service";
+import ShardRecommendationService from "#services/shard-recommendation.service";
 
 const tags = ["Bot"];
 
@@ -216,7 +217,7 @@ const botController = new Hono()
     "/recommended-shards",
     describeRoute({
       tags,
-      description: "Get the number of shards recommended by Discord",
+      description: "Get the number of shards recommended by Discord, refreshed every 6 hours",
       responses: {
         200: {
           description: "OK",
@@ -253,7 +254,7 @@ const botController = new Hono()
       },
     }),
     async (c) => {
-      const recommendedShards = await BotService.recommendedShards();
+      const recommendedShards = await ShardRecommendationService.get();
 
       return c.json(recommendedShards, 200);
     },
