@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    ActivityIcon,
     BracesIcon,
     ContainerIcon,
     GaugeIcon,
@@ -21,6 +22,7 @@
   import Healthcheck from "./components/Healthcheck.svelte";
   import RedeployClusters from "./components/RedeployClusters.svelte";
   import Resources from "./components/Resources.svelte";
+  import StatusPage from "./components/StatusPage.svelte";
   import WebhookToken from "./components/WebhookToken.svelte";
 
   const needsRedeploy = (title: string) => ({
@@ -206,6 +208,20 @@
 
     {#snippet pending()}
       <div class="h-10 placeholder animate-pulse"></div>
+    {/snippet}
+
+    {#snippet failed(error, reset)}
+      <BoundaryFailed {error} {reset} />
+    {/snippet}
+  </svelte:boundary>
+</Section>
+
+<Section title="Status page" icon={ActivityIcon} hint="A public page for your bot's users">
+  <svelte:boundary>
+    <StatusPage />
+
+    {#snippet pending()}
+      <div class="h-40 placeholder animate-pulse"></div>
     {/snippet}
 
     {#snippet failed(error, reset)}

@@ -8,5 +8,6 @@ export * from "./environment.schema";
 export * from "./error.schema";
 export * from "./healthcheck.schema";
 export * from "./resources.schema";
+export * from "./status-page.schema";
 export * from "./status.schema";
 export * from "./user.schema";

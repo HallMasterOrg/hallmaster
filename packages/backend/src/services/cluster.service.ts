@@ -117,6 +117,7 @@ export default class ClusterService {
       id,
       shardIds,
       containerId,
+      running: containerStates.get(containerId) === "running",
       status: this.status(
         desiredStatus,
         containerStates.get(containerId),
@@ -209,7 +210,8 @@ export default class ClusterService {
   }
 
   private static async create(
-    cluster: Pick<ClusterRow, "id" | "shardIds" | "desiredStatus">,
+    cluster: Pick<ClusterRow, "id" | "shardIds" | "desiredStatus"> &
+      Partial<Pick<ClusterRow, "createdAt" | "stoppedAt">>,
     bot: Pick<Bot, "id" | "token" | "totalShards">,
     containerImage: ContainerRuntime,
     environment: EnvironmentVariables,
@@ -222,6 +224,8 @@ export default class ClusterService {
       containerId,
       shardIds: cluster.shardIds,
       desiredStatus: cluster.desiredStatus,
+      createdAt: cluster.createdAt,
+      stoppedAt: cluster.stoppedAt,
     });
 
     return containerId;
@@ -405,6 +409,12 @@ export default class ClusterService {
     return clusters.map(({ id, shardIds, status }) => ({ id, shardIds, status }));
   }
 
+  public static async getAllObserved(): Promise<(Cluster & { running: boolean })[]> {
+    const clusters = await this.findManyObserved();
+
+    return clusters.map(({ id, shardIds, status, running }) => ({ id, shardIds, status, running }));
+  }
+
   public static async getOutdated(): Promise<ClusterId[]> {
     const [bot, containerImage, environment, clusters] = await Promise.all([
       BotRepository.findFirstIdAndToken(),
@@ -509,12 +519,14 @@ export default class ClusterService {
         throw new NotFoundException({ message: "Bot not found" });
       }
 
-      const desiredStatuses = new Map(previous.map(({ id, desiredStatus }) => [id, desiredStatus]));
+      const kept = new Map(previous.map((cluster) => [cluster.id, cluster]));
       const created = await Promise.all(
         clusters.map(async (cluster) => {
-          const desiredStatus = desiredStatuses.get(cluster.id!) ?? "RUNNING";
+          const { desiredStatus, createdAt, stoppedAt } = kept.get(cluster.id!) ?? {
+            desiredStatus: "RUNNING",
+          };
           const containerId = await this.create(
-            { id: cluster.id!, shardIds: cluster.shardIds, desiredStatus },
+            { id: cluster.id!, shardIds: cluster.shardIds, desiredStatus, createdAt, stoppedAt },
             { ...bot, totalShards: updatedBot.totalShards },
             containerImage,
             environment,

@@ -36,6 +36,7 @@ model Bot {
   alerts               Alert[]
   alertWebhook         AlertWebhook?
   deployments          Deployment[]
+  statusPage           StatusPage?
 
   @@map("bot")
 }
@@ -72,6 +73,8 @@ model Cluster {
   containerId   String               @map("container_id")
   desiredStatus ClusterDesiredStatus @map("desired_status")
   shardIds      Int[]                @map("shard_ids")
+  createdAt     DateTime             @default(now()) @map("created_at")
+  stoppedAt     DateTime?            @map("stopped_at")
   bot           Bot                  @relation(fields: [botId], references: [id], onDelete: Cascade)
 
   @@id([botId, id])
@@ -116,6 +119,7 @@ model Alert {
   clusterId  Int?      @map("cluster_id")
   kind       AlertKind
   message    String
+  shardIds   Int[]     @default([]) @map("shard_ids")
   startedAt  DateTime  @default(now()) @map("started_at")
   resolvedAt DateTime? @map("resolved_at")
   bot        Bot       @relation(fields: [botId], references: [id], onDelete: Cascade)
@@ -173,4 +177,14 @@ model Deployment {
 
   @@index([botId, startedAt])
   @@map("deployment")
+}
+
+model StatusPage {
+  botId       String  @id @map("bot_id")
+  enabled     Boolean @default(false)
+  name        String?
+  description String?
+  bot         Bot     @relation(fields: [botId], references: [id], onDelete: Cascade)
+
+  @@map("status_page")
 }

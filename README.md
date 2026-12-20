@@ -21,6 +21,7 @@ HallMaster is an open-source platform designed to centralize the orchestration a
 - Deploys a new tag of the bot image when your CI calls a webhook (see [Deploy from your CI](#deploy-from-your-ci)).
 - Keeps the history of the last 100 deployments, and rolls back to the tag of an earlier one by hand or automatically (see [History and rollback](#history-and-rollback)).
 - Lets you set the healthcheck of the clusters and how long a deployment waits for them from the settings, without rebuilding the image.
+- Publishes an optional status page at `/status` for the users of your bot: whether each cluster is online, the uptime of the last 90 days, the recent incidents and the state of the Discord Gateway and API. It shows no container, image, log or alert message. Turn it on in the settings.
 
 ## What it does not do
 
@@ -141,6 +142,8 @@ docker compose up -d
 ```
 
 The dashboard listens on `4411`, the backend on `3000` and PostgreSQL on `127.0.0.1:5432`. When a port is taken, set `HALLMASTER_BACKEND_PORT` or `HALLMASTER_DATABASE_PORT` in a `.env` file next to `docker-compose.yml`.
+
+The status page is served by the dashboard at `<ORIGIN>/status`, so sharing its link also shares the URL of your dashboard. If a reverse proxy restricts who can reach the dashboard, let `/status` and `/_app/*` through to keep the page public. While the page is on, the backend reads `https://discordstatus.com/api/v2/summary.json` to show the state of Discord, so it needs outbound access to it. Without it, the page leaves that section out.
 
 ## Deployments
 

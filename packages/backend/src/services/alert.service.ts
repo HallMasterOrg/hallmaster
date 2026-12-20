@@ -53,7 +53,11 @@ export default class AlertService {
     }
   }
 
-  private static toAlert({ startedAt, resolvedAt, ...alert }: Omit<AlertRow, "botId">): Alert {
+  private static toAlert({
+    startedAt,
+    resolvedAt,
+    ...alert
+  }: Omit<AlertRow, "botId" | "shardIds">): Alert {
     return {
       ...alert,
       startedAt: startedAt.toISOString(),
