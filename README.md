@@ -14,9 +14,11 @@ HallMaster is an open-source platform designed to centralize the orchestration a
 - Starts, stops and restarts one cluster or several at once. An action is refused while another one runs on the same cluster or while the layout changes.
 - Shows the live status, logs, CPU and memory of each cluster, and the total for the bot.
 - Keeps the CPU and memory of the clusters for 7 days, and shows them over the last hour, 6 hours, 24 hours or 7 days.
+- Limits the memory and CPU of every cluster from the settings, applied right away to the running clusters, and suggests limits from the peak use of the last 7 days.
 - Raises an alert when a cluster that should run stops, keeps crashing, runs out of memory or fails a deployment.
 - Starts and redeploys the clusters one by one, each once the previous one is ready, and brings every cluster back to the previous version when a redeploy fails (see [Deployments](#deployments)).
 - Deploys a new tag of the bot image when your CI calls a webhook (see [Deploy from your CI](#deploy-from-your-ci)).
+- Lets you set the healthcheck of the clusters and how long a deployment waits for them from the settings, without rebuilding the image.
 
 ## What it does not do
 
@@ -24,7 +26,7 @@ HallMaster is an open-source platform designed to centralize the orchestration a
 - It only runs containers on the machine where the backend runs (through the local Docker socket). There is no multi-machine setup yet.
 - It does not build your bot: push its image to a registry first, then give HallMaster the image URL.
 - It does not scale or reshard on its own: you change the cluster layout by hand.
-- Changing the bot token, the image or the environment variables in the settings does not restart the running clusters. Redeploy them from the settings to apply the new values.
+- Changing the bot token, the image, the environment variables or the healthcheck command in the settings does not restart the running clusters. Redeploy them from the settings to apply the new values. Memory and CPU limits are the exception: they apply to the running clusters right away, and a memory limit under what a running cluster uses is refused.
 - Deployments are not free of downtime: each cluster is stopped while its new container starts and connects its shards. The other clusters keep running.
 
 ## Features
@@ -142,14 +144,16 @@ The dashboard listens on `4411`, the backend on `3000` and PostgreSQL on `127.0.
 
 HallMaster never restarts every cluster at once. Saving a layout starts the clusters one by one, and a redeploy (from the settings or from your CI) replaces them one by one: it stops a cluster, starts its new container, waits until it is ready, then moves on to the next one. Each cluster is down while its new container starts, but the bot never runs two containers for the same shards, so it never receives an event twice.
 
-A container is ready once it is healthy when the image declares a [`HEALTHCHECK`](https://docs.docker.com/reference/dockerfile/#healthcheck), or once it has run for `CLUSTER_READY_DELAY_SECONDS` (10 by default) otherwise. Declare a health check that passes once the shards of the cluster are connected, so that the next cluster only starts once they are:
+A container is ready once it is healthy when it has a health check, or once it has run for the ready delay (10 seconds by default) otherwise. Declare a health check that passes once the shards of the cluster are connected, so that the next cluster only starts once they are, either as a [`HEALTHCHECK`](https://docs.docker.com/reference/dockerfile/#healthcheck) in the image:
 
 ```dockerfile
 # the bot creates /tmp/ready once its client is ready
 HEALTHCHECK --interval=5s --start-period=5m --start-interval=1s CMD test -f /tmp/ready
 ```
 
-When a container exits, turns unhealthy or is not ready after `CLUSTER_READY_TIMEOUT_SECONDS` (300 by default):
+or as a healthcheck command in the settings (for example `test -f /tmp/ready`), which overrides the image's and applies on the next redeploy. The settings also set the ready delay and how long a deployment waits for a cluster; `CLUSTER_READY_DELAY_SECONDS` and `CLUSTER_READY_TIMEOUT_SECONDS` are the defaults when they are left empty.
+
+When a container exits, turns unhealthy or is not ready in time (300 seconds by default):
 
 - during a redeploy, every cluster already replaced goes back to its previous container and the saved image does not change;
 - while a layout starts, HallMaster goes on with the next cluster.

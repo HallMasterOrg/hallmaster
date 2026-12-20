@@ -489,6 +489,13 @@ describe("image healthcheck", () => {
     await expect(DockerService.imageHealthcheck(image)).resolves.toBeNull();
   });
 
+  it("tells nothing about an image that is not pulled yet", async () => {
+    apiCall.mockRejectedValue(new DockerAPIHttpError(404, "No such image: bot:1.0"));
+
+    await expect(DockerService.imageHealthcheck(image)).resolves.toBeNull();
+    expect(images.create).not.toHaveBeenCalled();
+  });
+
   it("rejects an unexpected image", async () => {
     apiCall.mockResolvedValue({ Config: { Healthcheck: { Test: "node" } } });
 

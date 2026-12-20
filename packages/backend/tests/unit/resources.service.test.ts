@@ -30,6 +30,8 @@ vi.mock("#repositories/container-image.repository", () => ({
 vi.mock("#services/docker.service", () => ({
   default: {
     containerResources: vi.fn(),
+    containerStates: vi.fn(),
+    containerStats: vi.fn(),
     hostResources: vi.fn(),
     updateContainerResources: vi.fn(),
   },
@@ -39,6 +41,14 @@ const MB = 1024 * 1024;
 const DAY = 86_400_000;
 const host = { memory: 8_192 * MB, cpus: 8 };
 const now = new Date("2026-12-20T12:00:00Z");
+
+function usage(memoryMb: number) {
+  return {
+    cpuPercentage: 0,
+    memory: { usage: memoryMb * MB, percentage: 0 },
+    network: [],
+  };
+}
 
 function peak(clusterId: number, days: number, memoryMb: number, cpuPercentage: number) {
   return {
@@ -55,6 +65,13 @@ beforeEach(() => {
   vi.mocked(ClusterSampleRepository.findManyPeaks).mockResolvedValue([]);
   vi.mocked(DockerService.containerResources).mockResolvedValue(new Map());
   vi.mocked(DockerService.updateContainerResources).mockResolvedValue(undefined);
+  vi.mocked(DockerService.containerStates).mockResolvedValue(
+    new Map([
+      ["container-0", "running"],
+      ["container-1", "running"],
+    ]),
+  );
+  vi.mocked(DockerService.containerStats).mockResolvedValue(usage(100));
   vi.mocked(ContainerImageRepository.findFirstResources).mockResolvedValue({
     botId: "bot",
     memoryLimitMb: 512,
@@ -198,6 +215,57 @@ describe("limits update", () => {
         NanoCpus: 1_500_000_000,
       });
     }
+  });
+
+  it("updates one container at a time", async () => {
+    let updating = 0;
+    let concurrent = 0;
+    vi.mocked(DockerService.updateContainerResources).mockImplementation(async () => {
+      updating += 1;
+      concurrent = Math.max(concurrent, updating);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      updating -= 1;
+    });
+
+    await ResourcesService.update({ memoryLimitMb: 512, cpuLimit: null });
+
+    expect(DockerService.updateContainerResources).toHaveBeenCalledTimes(2);
+    expect(concurrent).toBe(1);
+  });
+
+  it("refuses a memory limit under what a running cluster uses now", async () => {
+    vi.mocked(DockerService.containerStats)
+      .mockResolvedValueOnce(usage(200))
+      .mockResolvedValueOnce(usage(410.2));
+
+    await expect(
+      ResourcesService.update({ memoryLimitMb: 400, cpuLimit: null }),
+    ).rejects.toMatchObject({
+      status: 400,
+      message: "Cluster 1 uses 411 MB right now, use at least that",
+    });
+    expect(ContainerImageRepository.updateResources).not.toHaveBeenCalled();
+    expect(DockerService.updateContainerResources).not.toHaveBeenCalled();
+  });
+
+  it("ignores the usage of the stopped clusters", async () => {
+    vi.mocked(DockerService.containerStates).mockResolvedValue(
+      new Map([
+        ["container-0", "exited"],
+        ["container-1", "running"],
+      ]),
+    );
+
+    await ResourcesService.update({ memoryLimitMb: 128, cpuLimit: null });
+
+    expect(DockerService.containerStats).toHaveBeenCalledExactlyOnceWith("container-1");
+    expect(DockerService.updateContainerResources).toHaveBeenCalledTimes(2);
+  });
+
+  it("checks no usage when only the CPU is limited", async () => {
+    await ResourcesService.update({ memoryLimitMb: null, cpuLimit: 1 });
+
+    expect(DockerService.containerStats).not.toHaveBeenCalled();
   });
 
   it("removes the limits from the running containers", async () => {

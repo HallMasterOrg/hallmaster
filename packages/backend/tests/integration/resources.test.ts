@@ -5,8 +5,11 @@ import socket from "#lib/docker";
 
 import {
   BOT_ID,
+  containerId,
+  containerState,
   createBot,
   inspectContainer,
+  previousContainerState,
   register,
   request,
   resetState,
@@ -236,6 +239,32 @@ describe("with a container image", () => {
       });
       expect(container?.State.Health?.Status).toBe("healthy");
       expect(await call("/clusters/outdated")).toEqual({ status: 200, body: [] });
+    });
+
+    it("brings every cluster back when a redeployed cluster fails the healthcheck", async () => {
+      await call("/clusters", { method: "PUT", body: [{ shardIds: [0] }, { shardIds: [1] }] });
+      const previous = await Promise.all([containerId(0), containerId(1)]);
+
+      await putHealthcheck({ command: "false", startPeriodSeconds: 0, readyTimeoutSeconds: 10 });
+      expect((await call("/clusters/redeploy", { method: "POST" })).status).toBe(202);
+
+      for (const id of [0, 1]) {
+        expect(await containerId(id)).toBe(previous[id]);
+        expect(await containerState(id)).toBe("running");
+        expect(await previousContainerState(id)).toBeUndefined();
+        expect((await inspectContainer(id))?.Config.Healthcheck).toBeUndefined();
+      }
+      expect(await call("/alerts?active=true")).toMatchObject({
+        status: 200,
+        body: [
+          {
+            clusterId: 0,
+            kind: "DEPLOY_FAILED",
+            message: expect.stringContaining("the container was not ready after 10 seconds"),
+          },
+        ],
+      });
+      expect(await call("/clusters/outdated")).toEqual({ status: 200, body: [0, 1] });
     });
 
     it("does not outdate the clusters for a new ready delay or timeout", async () => {

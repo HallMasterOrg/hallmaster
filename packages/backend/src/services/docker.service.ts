@@ -214,7 +214,9 @@ export default class DockerService {
   public static async imageHealthcheck(image: RegistryImage) {
     const inspect = await this.call(
       socket.apiCall<unknown>("GET", `/images/${this.familiarReference(image)}/json`),
+      [404],
     );
+    if (inspect === undefined) return null;
 
     const result = DockerImageInspectSchema.safeParse(inspect);
     if (!result.success) {

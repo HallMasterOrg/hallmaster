@@ -41,7 +41,11 @@
   });
 
   let usage = $derived(value?.value ?? 0);
-  let limit = $derived((resources.current?.memoryLimitMb ?? 0) * 1024 * 1024);
+  let limit = $derived(
+    resources.current?.unsynced.includes(id)
+      ? 0
+      : (resources.current?.memoryLimitMb ?? 0) * 1024 * 1024,
+  );
 </script>
 
 <Widget

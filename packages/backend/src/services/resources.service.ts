@@ -18,6 +18,8 @@ type HostResources = { memory: number; cpus: number };
 
 type AppliedResources = Pick<ContainerResources, "Memory" | "NanoCpus">;
 
+type ClusterContainer = { id: ClusterId; containerId: string };
+
 export type ClusterPeak = {
   clusterId: ClusterId;
   since: Date;
@@ -173,22 +175,44 @@ export default class ResourcesService {
     }
   }
 
-  private static async apply(
-    clusters: { id: ClusterId; containerId: string }[],
-    resources: ContainerResources,
-  ) {
-    const outcomes = await Promise.all(
-      clusters.map(({ id, containerId }) =>
-        DockerService.updateContainerResources(containerId, resources).then(
-          () => [],
-          (error: unknown) => [
-            { id, reason: error instanceof Error ? error.message : String(error) },
-          ],
-        ),
-      ),
+  private static async ensureFits(clusters: ClusterContainer[], memoryLimitMb: number | null) {
+    if (memoryLimitMb === null) return;
+
+    const states = await DockerService.containerStates(
+      clusters.map(({ containerId }) => containerId),
+    );
+    const usages = await Promise.all(
+      clusters
+        .filter(({ containerId }) => states.get(containerId) === "running")
+        .map(async ({ id, containerId }) => ({
+          id,
+          usage: (await DockerService.containerStats(containerId)).memory.usage,
+        })),
     );
 
-    return outcomes.flat();
+    const busiest = usages.reduce<(typeof usages)[number] | null>(
+      (busiest, cluster) => (cluster.usage > (busiest?.usage ?? 0) ? cluster : busiest),
+      null,
+    );
+    if (busiest !== null && busiest.usage > memoryLimitMb * MB) {
+      throw new BadRequestException({
+        message: `Cluster ${busiest.id} uses ${Math.ceil(busiest.usage / MB)} MB right now, use at least that`,
+      });
+    }
+  }
+
+  private static async apply(clusters: ClusterContainer[], resources: ContainerResources) {
+    const failed: ResourcesUpdate["failed"] = [];
+
+    for (const { id, containerId } of clusters) {
+      try {
+        await DockerService.updateContainerResources(containerId, resources);
+      } catch (error) {
+        failed.push({ id, reason: error instanceof Error ? error.message : String(error) });
+      }
+    }
+
+    return failed;
   }
 
   public static async update(limits: ResourceLimits): Promise<ResourcesUpdate> {
@@ -196,10 +220,11 @@ export default class ResourcesService {
     this.validate(limits, host);
 
     const failed = await ClusterOperationService.runOnLayout(async () => {
+      const clusters = await ClusterRepository.findManyIdAndContainerId();
+      await this.ensureFits(clusters, limits.memoryLimitMb);
+
       const saved = await ContainerImageRepository.updateResources(limits);
       if (saved === null) throw new NotFoundException({ message: "Container image not found" });
-
-      const clusters = await ClusterRepository.findManyIdAndContainerId();
 
       return this.apply(clusters, this.liveUpdate(limits, host));
     });

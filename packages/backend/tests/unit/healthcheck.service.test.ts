@@ -17,7 +17,6 @@ vi.mock("#repositories/container-image.repository", () => ({
 
 vi.mock("#services/docker.service", () => ({
   default: {
-    ensureImage: vi.fn(),
     imageHealthcheck: vi.fn(),
   },
 }));
@@ -95,7 +94,6 @@ describe("healthcheck settings", () => {
       imageHealthcheck: "node healthcheck.js",
       defaults: { readyDelaySeconds: 10, readyTimeoutSeconds: 300 },
     });
-    expect(DockerService.ensureImage).toHaveBeenCalledWith(saved);
     expect(DockerService.imageHealthcheck).toHaveBeenCalledWith(saved);
   });
 

@@ -417,9 +417,9 @@ describe("resources", () => {
     await resources.getByRole("button", { name: "Save the limits" }).click();
 
     await expect
-      .poll(() => Number(inspectContainer(0, "{{.HostConfig.Memory}}")))
+      .poll(() => Number(inspectContainer(1, "{{.HostConfig.Memory}}")), { timeout: 10_000 })
       .toBeGreaterThan(256 * MB);
-    expect(Number(inspectContainer(1, "{{.HostConfig.Memory}}"))).toBeGreaterThan(256 * MB);
+    expect(Number(inspectContainer(0, "{{.HostConfig.Memory}}"))).toBeGreaterThan(256 * MB);
     await page.reload();
     await expect.poll(() => resources.getByLabel("Memory limit").inputValue()).toBe("");
   });

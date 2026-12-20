@@ -61,8 +61,6 @@ export default class HealthcheckService {
     const saved = await ContainerImageRepository.findFirstHealthcheck();
     if (saved === null) throw new NotFoundException({ message: "Container image not found" });
 
-    await DockerService.ensureImage(saved);
-
     return {
       ...this.settings(saved),
       imageHealthcheck: await DockerService.imageHealthcheck(saved),
