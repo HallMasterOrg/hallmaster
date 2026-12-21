@@ -66,6 +66,8 @@
     value >= 1_000 ? `${precise.format(value / 1_000)} s` : `${precise.format(value)} ms`;
   const perSecond = (value: number) => `${number.format(value)}/s`;
   const count = (value: number) => number.format(Math.round(value));
+  const shortVersion = (version: string) =>
+    /^[0-9a-f]{40}$/.test(version) ? version.slice(0, 7) : version;
 
   function points(measure: (point: ProxyStatsPoint) => number | null) {
     return series.flatMap((point) => {
@@ -94,7 +96,7 @@
     <p class="text-xs text-surface-700-300">{label}</p>
     <p class={["text-xl font-bold tabular-nums", valueClass]}>{value}</p>
     {#if detail}
-      <p class="text-xs text-surface-700-300 tabular-nums">{detail}</p>
+      <p class="text-xs wrap-anywhere text-surface-700-300 tabular-nums">{detail}</p>
     {/if}
   </div>
 {/snippet}
@@ -149,7 +151,7 @@
     {@render tile(
       "Uptime",
       formatDuration(current.uptimeSeconds * 1_000),
-      `version ${current.version}`,
+      `version ${shortVersion(current.version)}`,
     )}
   </div>
 
