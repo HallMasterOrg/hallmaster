@@ -3,18 +3,20 @@ import z from "zod";
 import { ClusterIdSchema } from "./cluster.schema";
 
 export const AlertKindSchema = z
-  .enum(["STOPPED", "CRASH_LOOP", "OOM_KILLED", "DEPLOY_FAILED"])
+  .enum(["STOPPED", "CRASH_LOOP", "OOM_KILLED", "DEPLOY_FAILED", "MORE_SHARDS_RECOMMENDED"])
   .meta({
     description:
-      "STOPPED: the cluster should run but does not, CRASH_LOOP: the cluster keeps exiting, OOM_KILLED: the cluster ran out of memory, DEPLOY_FAILED: the cluster was not ready after a deployment",
+      "STOPPED: the cluster should run but does not, CRASH_LOOP: the cluster keeps exiting, OOM_KILLED: the cluster ran out of memory, DEPLOY_FAILED: the cluster was not ready after a deployment, MORE_SHARDS_RECOMMENDED: Discord recommends more shards than the bot runs",
   });
 export type AlertKind = z.infer<typeof AlertKindSchema>;
 
 export const AlertSchema = z.object({
   id: z.uuid().meta({ description: "Alert ID" }),
-  clusterId: ClusterIdSchema,
+  clusterId: ClusterIdSchema.nullable().meta({
+    description: "Cluster the alert is about, null when it is about the whole bot",
+  }),
   kind: AlertKindSchema,
-  message: z.string().meta({ description: "What happened to the cluster" }),
+  message: z.string().meta({ description: "What happened" }),
   startedAt: z.iso.datetime().meta({ description: "When the alert was raised" }),
   resolvedAt: z.iso.datetime().nullable().meta({
     description: "When the alert was resolved, null while it is active",

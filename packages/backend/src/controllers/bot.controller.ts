@@ -15,7 +15,16 @@ import {
 } from "#schemas/bot.schema";
 import { EnvironmentSchema } from "#schemas/environment.schema";
 import { ApiErrorSchema } from "#schemas/error.schema";
+import { HealthcheckSchema, HealthcheckSettingsSchema } from "#schemas/healthcheck.schema";
+import {
+  ResourceLimitsSchema,
+  ResourcesSchema,
+  ResourcesUpdateSchema,
+} from "#schemas/resources.schema";
 import BotService from "#services/bot.service";
+import HealthcheckService from "#services/healthcheck.service";
+import ResourcesService from "#services/resources.service";
+import ShardRecommendationService from "#services/shard-recommendation.service";
 
 const tags = ["Bot"];
 
@@ -220,7 +229,7 @@ const botController = new Hono()
     "/recommended-shards",
     describeRoute({
       tags,
-      description: "Get the number of shards recommended by Discord",
+      description: "Get the number of shards recommended by Discord, refreshed every 6 hours",
       responses: {
         200: {
           description: "OK",
@@ -257,7 +266,7 @@ const botController = new Hono()
       },
     }),
     async (c) => {
-      const recommendedShards = await BotService.recommendedShards();
+      const recommendedShards = await ShardRecommendationService.get();
 
       return c.json(recommendedShards, 200);
     },
@@ -517,6 +526,190 @@ const botController = new Hono()
       const token = await BotService.regenerateWebhookToken();
 
       return c.json(token, 200);
+    },
+  )
+  .get(
+    "/resources",
+    describeRoute({
+      tags,
+      description:
+        "Get the memory and CPU limits of the clusters, the clusters missing them and limits suggested from the stats history",
+      responses: {
+        200: {
+          description: "OK",
+          content: {
+            "application/json": { schema: resolver(ResourcesSchema) },
+          },
+        },
+        404: {
+          description: "Not Found",
+          content: {
+            "application/json": {
+              schema: resolver(ApiErrorSchema),
+              example: { message: "Container image not found" },
+            },
+          },
+        },
+      },
+    }),
+    async (c) => {
+      const resources = await ResourcesService.get();
+
+      return c.json(resources, 200);
+    },
+  )
+  .put(
+    "/resources",
+    describeRoute({
+      tags,
+      description:
+        "Save the memory and CPU limits of the clusters and apply them to their containers right away. Clusters Docker refused are listed in failed",
+      responses: {
+        200: {
+          description: "OK",
+          content: {
+            "application/json": { schema: resolver(ResourcesUpdateSchema) },
+          },
+        },
+        400: {
+          description: "Bad Request",
+          content: {
+            "application/json": {
+              schema: resolver(ApiErrorSchema),
+              example: { message: "The host has 8 CPUs, use at most 8 cores" },
+            },
+          },
+        },
+        404: {
+          description: "Not Found",
+          content: {
+            "application/json": {
+              schema: resolver(ApiErrorSchema),
+              example: { message: "Container image not found" },
+            },
+          },
+        },
+        409: {
+          description: "Conflict",
+          content: {
+            "application/json": {
+              schema: resolver(ApiErrorSchema),
+              example: {
+                message: "Another operation is running on the clusters, retry once it is done",
+              },
+            },
+          },
+        },
+      },
+    }),
+    ...activity("bot.resources"),
+    validator("json", ResourceLimitsSchema),
+    async (c) => {
+      const body = c.req.valid("json");
+      const resources = await ResourcesService.update(body);
+      c.set("activity", {
+        details: {
+          memoryLimitMb: resources.memoryLimitMb,
+          cpuLimit: resources.cpuLimit,
+          failed: resources.failed.map(({ id }) => id),
+        },
+      });
+
+      return c.json(resources, 200);
+    },
+  )
+  .get(
+    "/healthcheck",
+    describeRoute({
+      tags,
+      description:
+        "Get the healthcheck given to the clusters, the image's own HEALTHCHECK and how a deployment waits for a cluster to be ready",
+      responses: {
+        200: {
+          description: "OK",
+          content: {
+            "application/json": { schema: resolver(HealthcheckSchema) },
+          },
+        },
+        404: {
+          description: "Not Found",
+          content: {
+            "application/json": {
+              schema: resolver(ApiErrorSchema),
+              example: { message: "Container image not found" },
+            },
+          },
+        },
+        424: {
+          description: "Failed Dependency",
+          content: {
+            "application/json": {
+              schema: resolver(ApiErrorSchema),
+              example: { message: "Docker Engine API returned an unexpected response" },
+            },
+          },
+        },
+      },
+    }),
+    async (c) => {
+      const healthcheck = await HealthcheckService.get();
+
+      return c.json(healthcheck, 200);
+    },
+  )
+  .put(
+    "/healthcheck",
+    describeRoute({
+      tags,
+      description:
+        "Save the healthcheck and the readiness timing. A new healthcheck applies when the clusters are next deployed",
+      responses: {
+        200: {
+          description: "OK",
+          content: {
+            "application/json": { schema: resolver(HealthcheckSchema) },
+          },
+        },
+        400: {
+          description: "Bad Request",
+          content: {
+            "application/json": {
+              schema: resolver(ApiErrorSchema),
+              example: {
+                message: "Validation failed",
+                issues: [{ path: "readyTimeoutSeconds", message: "Use at least 10 s" }],
+              },
+            },
+          },
+        },
+        404: {
+          description: "Not Found",
+          content: {
+            "application/json": {
+              schema: resolver(ApiErrorSchema),
+              example: { message: "Container image not found" },
+            },
+          },
+        },
+        424: {
+          description: "Failed Dependency",
+          content: {
+            "application/json": {
+              schema: resolver(ApiErrorSchema),
+              example: { message: "Docker Engine API returned an unexpected response" },
+            },
+          },
+        },
+      },
+    }),
+    ...activity("bot.healthcheck"),
+    validator("json", HealthcheckSettingsSchema),
+    async (c) => {
+      const body = c.req.valid("json");
+      const { healthcheck, commandChanged } = await HealthcheckService.update(body);
+      c.set("activity", { details: { commandChanged } });
+
+      return c.json(healthcheck, 200);
     },
   );
 

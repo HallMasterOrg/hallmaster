@@ -218,10 +218,56 @@ describe("recording", () => {
     }
   });
 
+  it("keeps the healthcheck command and the proxy token out of the log", async () => {
+    vi.spyOn(DockerService, "imageHealthcheck").mockResolvedValue(null);
+    await prisma.containerImage.create({
+      data: { botId: BOT_ID, serverName: "registry.example.com", image: "hallmaster/bot" },
+    });
+    const command = "curl -fsS http://localhost:3000/health?key=command-secret";
+
+    await request("/bot/healthcheck", {
+      method: "PUT",
+      token,
+      body: { command, startPeriodSeconds: 60, readyDelaySeconds: null, readyTimeoutSeconds: null },
+    });
+    await request("/bot/healthcheck", {
+      method: "PUT",
+      token,
+      body: { command, startPeriodSeconds: 90, readyDelaySeconds: null, readyTimeoutSeconds: null },
+    });
+    await request("/deployments/settings", { method: "PUT", token, body: { autoRollback: true } });
+    await request("/status-page", { method: "PUT", token, body: { enabled: true } });
+    await request("/proxy", { method: "PUT", token, body: { enabled: false, globalLimit: 40 } });
+
+    const proxy = await prisma.proxySettings.findFirstOrThrow();
+    const stored = JSON.stringify(await prisma.activity.findMany());
+    await prisma.proxySettings.deleteMany();
+
+    expect(stored).not.toContain("command-secret");
+    expect(stored).not.toContain(proxy.adminToken);
+    expect(
+      (await activity("?group=settings")).entries.map(({ action, summary }) => [action, summary]),
+    ).toEqual([
+      ["proxy.update", "turned off the Discord API proxy"],
+      ["status-page.update", "turned on the status page"],
+      ["bot.healthcheck", "updated the healthcheck timing"],
+      ["bot.healthcheck", "changed the healthcheck command"],
+    ]);
+    expect((await activity("?group=deploys")).entries).toMatchObject([
+      { action: "deployments.settings", summary: "turned on automatic rollback" },
+    ]);
+  });
+
   it("records the deploy webhook as the CI", async () => {
     vi.spyOn(DockerService, "pullImage").mockResolvedValue(undefined);
     vi.spyOn(ClusterService, "redeploy").mockResolvedValue({
       clusters: [],
+      deployed: {
+        botId: BOT_ID,
+        serverName: "registry.example.com",
+        image: "hallmaster/bot",
+        tag: "3f2c1a9",
+      },
       finished: Promise.resolve({ failure: null }),
     });
     await prisma.containerImage.create({

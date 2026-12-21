@@ -3,7 +3,7 @@ import { describeRoute, resolver } from "hono-openapi";
 import { streamSSE } from "hono/streaming";
 
 import activity from "#middlewares/activity.middleware";
-import authMiddlewares from "#middlewares/auth.middlware";
+import authMiddlewares, { type AuthEnv } from "#middlewares/auth.middlware";
 import validator from "#middlewares/validator.middleware";
 import {
   ClusterActionParamSchema,
@@ -25,11 +25,12 @@ import {
 } from "#schemas/cluster.schema";
 import { ApiErrorSchema } from "#schemas/error.schema";
 import ClusterService from "#services/cluster.service";
+import DeploymentService from "#services/deployment.service";
 import MetricsService from "#services/metrics.service";
 
 const tags = ["Clusters"];
 
-const clusterController = new Hono()
+const clusterController = new Hono<AuthEnv>()
   .use(...authMiddlewares)
   .get(
     "/",
@@ -153,7 +154,7 @@ const clusterController = new Hono()
     }),
     ...activity("clusters.redeploy"),
     async (c) => {
-      const { clusters } = await ClusterService.redeploy();
+      const clusters = await DeploymentService.redeploy(c.get("user"));
 
       return c.json(clusters, 202);
     },

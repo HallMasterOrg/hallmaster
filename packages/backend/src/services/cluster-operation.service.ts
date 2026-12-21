@@ -84,13 +84,17 @@ export default class ClusterOperationService {
     }
 
     const finished = this.holder.run(true, () => rollout(prepared)).finally(release);
-    const tracked = finished.catch((error: unknown) => {
+    this.track(finished);
+
+    return { prepared, finished };
+  }
+
+  public static track(task: Promise<unknown>) {
+    const tracked = task.catch((error: unknown) => {
       console.error("Cluster operation failed", error);
     });
     this.background.add(tracked);
     void tracked.finally(() => this.background.delete(tracked));
-
-    return { prepared, finished };
   }
 
   public static async idle() {

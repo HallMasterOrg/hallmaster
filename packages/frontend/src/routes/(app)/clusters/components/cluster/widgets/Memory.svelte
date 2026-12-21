@@ -5,9 +5,11 @@
 
   import LiveAreaChart from "#lib/components/LiveAreaChart.svelte";
   import Widget from "#lib/components/Widget.svelte";
+  import { getResources } from "#lib/remotes/bot.remote.ts";
   import { getClusterStatsLive } from "#lib/remotes/clusters.remote.ts";
   import follow from "#lib/utils/follow.ts";
   import formatBytes from "#lib/utils/formatBytes.ts";
+  import formatPercentage from "#lib/utils/formatPercentage.ts";
   import handleLiveError from "#lib/utils/handleLiveError.ts";
 
   interface Props {
@@ -15,6 +17,8 @@
   }
 
   let { id }: Props = $props();
+
+  const resources = getResources();
 
   let value = $state<{
     date: Date;
@@ -35,9 +39,22 @@
 
     return () => (unmounted = true);
   });
+
+  let usage = $derived(value?.value ?? 0);
+  let limit = $derived(
+    resources.current?.unsynced.includes(id)
+      ? 0
+      : (resources.current?.memoryLimitMb ?? 0) * 1024 * 1024,
+  );
 </script>
 
-<Widget icon={MemoryStickIcon} title="Memory" value={formatBytes(value?.value ?? 0)}>
+<Widget
+  icon={MemoryStickIcon}
+  title="Memory"
+  value={limit > 0
+    ? `${formatBytes(usage)} of ${formatBytes(limit)} · ${formatPercentage(usage / limit)}`
+    : formatBytes(usage)}
+>
   <LiveAreaChart
     {value}
     x="date"

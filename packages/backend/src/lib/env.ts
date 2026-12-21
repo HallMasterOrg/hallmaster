@@ -11,6 +11,9 @@ const EnvironmentSchema = z.object({
   METRICS_RETENTION_DAYS: z.coerce.number().int().positive().default(7),
   CLUSTER_READY_DELAY_SECONDS: z.coerce.number().int().nonnegative().default(10),
   CLUSTER_READY_TIMEOUT_SECONDS: z.coerce.number().int().positive().default(300),
+  PROXY_IMAGE: z.string().min(1).default("ghcr.io/hallmasterorg/hallmaster-proxy:latest"),
+  PROXY_UPSTREAM_URL: z.url().optional(),
+  PROXY_STATS_INTERVAL_SECONDS: z.coerce.number().int().positive().default(5),
 });
 
 const env = EnvironmentSchema.parse(process.env);

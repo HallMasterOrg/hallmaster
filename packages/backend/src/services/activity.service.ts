@@ -137,6 +137,21 @@ export default class ActivityService {
       : `${past} ${this.count(clusters.length, "cluster")} but ${failure}`;
   }
 
+  private static resourcesSummary({
+    memoryLimitMb,
+    cpuLimit,
+    failed,
+  }: ActivityDetails<"bot.resources">) {
+    const memory = memoryLimitMb === null ? "no memory limit" : `${memoryLimitMb} MB of memory`;
+    const cpu =
+      cpuLimit === null ? "no CPU limit" : `${cpuLimit} ${cpuLimit === 1 ? "core" : "cores"}`;
+    const summary = `set the cluster limits to ${memory} and ${cpu}`;
+
+    return failed.length === 0
+      ? summary
+      : `${summary} but could not apply them to ${this.clusterList(failed)}`;
+  }
+
   public static summarize({
     action,
     targetId,
@@ -191,6 +206,14 @@ export default class ActivityService {
 
         return `put ${this.clusterList(clusters)} back on the previous version after an interrupted deploy`;
       }
+      case "deployments.rollback":
+        return `rolled back to ${this.shortImage(ACTIVITIES[action].details.parse(details).image)}`;
+      case "deployments.auto-rollback":
+        return `rolled back automatically to ${this.shortImage(ACTIVITIES[action].details.parse(details).image)} after a failed deployment`;
+      case "deployments.settings":
+        return ACTIVITIES[action].details.parse(details).autoRollback
+          ? "turned on automatic rollback"
+          : "turned off automatic rollback";
       case "bot.register":
         return "registered the bot";
       case "bot.token":
@@ -201,6 +224,12 @@ export default class ActivityService {
         return `changed the image to ${ACTIVITIES[action].details.parse(details).image}`;
       case "bot.environment":
         return this.environmentSummary(ACTIVITIES[action].details.parse(details));
+      case "bot.resources":
+        return this.resourcesSummary(ACTIVITIES[action].details.parse(details));
+      case "bot.healthcheck":
+        return ACTIVITIES[action].details.parse(details).commandChanged
+          ? "changed the healthcheck command"
+          : "updated the healthcheck timing";
       case "webhook.token":
         return "generated a new deploy webhook token";
       case "alerts.webhook.update":
@@ -209,6 +238,19 @@ export default class ActivityService {
         return "removed the alert webhook";
       case "alerts.webhook.test":
         return "sent a test alert to the webhook";
+      case "status-page.update":
+        return ACTIVITIES[action].details.parse(details).enabled
+          ? "turned on the status page"
+          : "turned off the status page";
+      case "proxy.update": {
+        const { enabled, globalLimit } = ACTIVITIES[action].details.parse(details);
+
+        return enabled
+          ? `turned on the Discord API proxy with a limit of ${this.count(globalLimit, "request")} per second`
+          : "turned off the Discord API proxy";
+      }
+      case "proxy.upgrade":
+        return `upgraded the Discord API proxy to ${this.shortImage(ACTIVITIES[action].details.parse(details).image)}`;
       case "user.add":
         return `added ${target} to the team`;
       case "user.remove":

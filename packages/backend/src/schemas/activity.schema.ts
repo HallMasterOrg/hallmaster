@@ -49,6 +49,12 @@ export const ACTIVITIES = {
       clusters: ClusterIdsSchema.meta({ description: "Clusters put back on the previous version" }),
     }),
   },
+  "deployments.rollback": { group: "deploys", details: ImageDetailsSchema },
+  "deployments.auto-rollback": { group: "deploys", details: ImageDetailsSchema },
+  "deployments.settings": {
+    group: "deploys",
+    details: z.object({ autoRollback: z.boolean() }),
+  },
   "bot.register": { group: "settings", details: NoDetailsSchema },
   "bot.token": { group: "settings", details: NoDetailsSchema },
   "bot.remove": { group: "settings", details: NoDetailsSchema },
@@ -57,10 +63,32 @@ export const ACTIVITIES = {
     group: "settings",
     details: z.object({ added: NamesSchema, changed: NamesSchema, removed: NamesSchema }),
   },
+  "bot.resources": {
+    group: "settings",
+    details: z.object({
+      memoryLimitMb: z.number().int().nullable(),
+      cpuLimit: z.number().nullable(),
+      failed: ClusterIdsSchema.meta({ description: "Clusters Docker refused the limits on" }),
+    }),
+  },
+  "bot.healthcheck": {
+    group: "settings",
+    details: z.object({
+      commandChanged: z
+        .boolean()
+        .meta({ description: "Whether the command changed, never its text" }),
+    }),
+  },
   "webhook.token": { group: "settings", details: NoDetailsSchema },
   "alerts.webhook.update": { group: "settings", details: NoDetailsSchema },
   "alerts.webhook.remove": { group: "settings", details: NoDetailsSchema },
   "alerts.webhook.test": { group: "settings", details: NoDetailsSchema },
+  "status-page.update": { group: "settings", details: z.object({ enabled: z.boolean() }) },
+  "proxy.update": {
+    group: "settings",
+    details: z.object({ enabled: z.boolean(), globalLimit: z.number().int() }),
+  },
+  "proxy.upgrade": { group: "settings", details: ImageDetailsSchema },
   "user.add": { group: "team", details: NoDetailsSchema },
   "user.remove": { group: "team", details: NoDetailsSchema },
   "user.ownership": { group: "team", details: NoDetailsSchema },

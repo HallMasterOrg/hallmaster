@@ -148,6 +148,55 @@ describe("sentences", () => {
   });
 });
 
+describe("sentences of the deployments and the settings", () => {
+  it("describes the rollbacks and their setting", () => {
+    expect(summary("deployments.rollback", { image: "ghcr.io/hallmaster/bot:1.5" })).toBe(
+      "rolled back to bot:1.5",
+    );
+    expect(summary("deployments.auto-rollback", { image: "ghcr.io/hallmaster/bot:1.5" })).toBe(
+      "rolled back automatically to bot:1.5 after a failed deployment",
+    );
+    expect(summary("deployments.settings", { autoRollback: true })).toBe(
+      "turned on automatic rollback",
+    );
+    expect(summary("deployments.settings", { autoRollback: false })).toBe(
+      "turned off automatic rollback",
+    );
+  });
+
+  it("describes the limits of the clusters", () => {
+    expect(summary("bot.resources", { memoryLimitMb: 512, cpuLimit: 1.5, failed: [] })).toBe(
+      "set the cluster limits to 512 MB of memory and 1.5 cores",
+    );
+    expect(summary("bot.resources", { memoryLimitMb: null, cpuLimit: 1, failed: [2] })).toBe(
+      "set the cluster limits to no memory limit and 1 core but could not apply them to cluster 2",
+    );
+  });
+
+  it("says the healthcheck command changed without showing it", () => {
+    expect(summary("bot.healthcheck", { commandChanged: true })).toBe(
+      "changed the healthcheck command",
+    );
+    expect(summary("bot.healthcheck", { commandChanged: false })).toBe(
+      "updated the healthcheck timing",
+    );
+  });
+
+  it("describes the status page and the proxy", () => {
+    expect(summary("status-page.update", { enabled: true })).toBe("turned on the status page");
+    expect(summary("status-page.update", { enabled: false })).toBe("turned off the status page");
+    expect(summary("proxy.update", { enabled: true, globalLimit: 50 })).toBe(
+      "turned on the Discord API proxy with a limit of 50 requests per second",
+    );
+    expect(summary("proxy.update", { enabled: false, globalLimit: 50 })).toBe(
+      "turned off the Discord API proxy",
+    );
+    expect(summary("proxy.upgrade", { image: "ghcr.io/hallmasterorg/proxy:latest" })).toBe(
+      "upgraded the Discord API proxy to proxy:latest",
+    );
+  });
+});
+
 describe("recording", () => {
   it("snapshots the name and avatar of the member", async () => {
     await ActivityService.record({
@@ -267,7 +316,15 @@ describe("pages", () => {
         {
           actorId: user.id,
           action: {
-            in: ["clusters.redeploy", "ci.deploy", "clusters.rollback", "clusters.recover"],
+            in: [
+              "clusters.redeploy",
+              "ci.deploy",
+              "clusters.rollback",
+              "clusters.recover",
+              "deployments.rollback",
+              "deployments.auto-rollback",
+              "deployments.settings",
+            ],
           },
         },
         { actorKind: "CI" },

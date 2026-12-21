@@ -16,6 +16,10 @@ export const RECOMMENDED_SHARDS = 2;
 
 export const CONTAINER_IMAGE = "nginx:alpine";
 
+export const PROXY_IMAGE = "hallmaster-proxy:e2e";
+
+export const REGISTRY = { name: "hallmaster-e2e-registry", address: "localhost:5057" };
+
 export const DISCORD_CLIENT = { id: "e2e-client", secret: "e2e-client-secret" };
 
 export const OWNER = {

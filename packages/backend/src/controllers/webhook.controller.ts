@@ -84,7 +84,7 @@ const webhookController = new Hono()
     "/deployments/:id",
     describeRoute({
       tags,
-      description: "Follow a deployment started by the webhook",
+      description: "Follow a deployment, such as one started by the webhook",
       responses: {
         200: {
           description: "OK",
@@ -93,8 +93,7 @@ const webhookController = new Hono()
           },
         },
         404: {
-          description:
-            "Unknown deployment. HallMaster keeps the last 20, and forgets them when it restarts",
+          description: "Unknown deployment. HallMaster keeps the last 100",
           content: {
             "application/json": {
               schema: resolver(ApiErrorSchema),
@@ -105,8 +104,8 @@ const webhookController = new Hono()
       },
     }),
     validator("param", DeploymentIdSchema),
-    (c) => {
-      const deployment = DeploymentService.get(c.req.valid("param").id);
+    async (c) => {
+      const deployment = await DeploymentService.get(c.req.valid("param").id);
 
       return c.json(deployment, 200);
     },

@@ -31,7 +31,11 @@
     <span
       class={[
         "badge font-bold",
-        resolvedAt === undefined ? "preset-filled-error-500" : "preset-tonal-surface",
+        resolvedAt !== undefined
+          ? "preset-tonal-surface"
+          : alert.kind === "MORE_SHARDS_RECOMMENDED"
+            ? "preset-filled-warning-500"
+            : "preset-filled-error-500",
       ]}
     >
       {#if resolvedAt === undefined}
@@ -43,7 +47,7 @@
     </span>
 
     <p class="font-bold text-surface-700-300">
-      Cluster {String(alert.clusterId).padStart(2, "0")}
+      {alert.clusterId === null ? "Bot" : `Cluster ${String(alert.clusterId).padStart(2, "0")}`}
     </p>
     <p class="grow text-sm text-surface-700-300">{alert.message}</p>
 
@@ -70,7 +74,7 @@
         <li
           class="card border border-dashed border-surface-300-700 p-4 text-center text-sm text-surface-700-300"
         >
-          Every cluster is fine
+          Everything is fine
         </li>
       {/each}
     </ul>

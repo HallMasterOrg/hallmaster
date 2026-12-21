@@ -8,6 +8,7 @@ on:
       - "docker/backend.Dockerfile"
       - "secrets/backend/**"
       - "packages/backend/**"
+      - "packages/proxy/**"
       - ".github/workflows/backend-ci.yaml"
   pull_request:
     paths: *backend-paths
@@ -53,15 +54,42 @@ jobs:
       - name: Run the integration tests
         run: pnpm --filter=@hallmaster/backend test:integration
 
+  backend-changed:
+    name: Check whether the backend changed
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push'
+
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Compare with the previous push
+        id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            changed=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- docker/backend.Dockerfile secrets/backend packages/backend .github/workflows/backend-ci.yaml | head -1)
+          else
+            changed=yes
+          fi
+          echo "changed=$([ -n "$changed" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
   build-and-push:
     name: Build and Push Images
     runs-on: ubuntu-latest
     needs:
       - check-lint-and-format
+      - backend-changed
 
     environment: Backend CI
 
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && needs.backend-changed.outputs.changed == 'true'
 
     steps:
       - name: Checkout repository
