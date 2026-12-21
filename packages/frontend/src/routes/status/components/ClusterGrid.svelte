@@ -63,9 +63,10 @@
         <button
           type="button"
           class={[
-            "flex h-10 w-full items-center justify-center rounded-[4px] text-sm font-medium tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-(--ink)",
+            "flex h-10 w-full items-center justify-center rounded-base text-sm font-bold tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-primary-500",
             toneSoft[health.tone],
-            highlighted === entry.id && "ring-2 ring-(--ink) ring-offset-2 ring-offset-(--page)",
+            highlighted === entry.id &&
+              "ring-2 ring-primary-500 ring-offset-2 ring-offset-surface-100-900",
           ]}
           aria-label={`${clusterName(entry.id)}, ${shardRanges(entry.shardIds)}: ${health.label}`}
           onmouseenter={(event) => select(entry.id, event.currentTarget)}
@@ -83,7 +84,7 @@
     {@const health = clusterStates[cluster.state]}
     {@const since = sinceText(cluster)}
     <div
-      class="pointer-events-none absolute z-10 w-60 max-w-full rounded-md border border-(--line) bg-(--page) p-3 text-sm shadow-[0_4px_16px_rgb(0_0_0/0.08)]"
+      class="pointer-events-none absolute z-10 w-60 max-w-full card border border-surface-300-700 bg-surface-50-950 p-3 text-sm shadow-lg"
       style:left={`${selected.left}px`}
       style:top={`${selected.top}px`}
       style:translate="-50% calc(-100% - 0.5rem)"
@@ -93,15 +94,15 @@
         <p class="font-medium">{clusterName(cluster.id)}</p>
         <p class={toneText[health.tone]}>{health.label}</p>
       </div>
-      <p class="mt-0.5 text-(--muted)">{shardRanges(cluster.shardIds)}</p>
+      <p class="mt-0.5 text-surface-700-300">{shardRanges(cluster.shardIds)}</p>
       {#if since !== null}
-        <p class="mt-2 border-t border-(--line) pt-2 text-(--faint)">{since}</p>
+        <p class="mt-2 border-t border-surface-200-800 pt-2 text-surface-600-400">{since}</p>
       {/if}
     </div>
   {/if}
 </div>
 
-<ul class="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-xs text-(--muted)">
+<ul class="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-xs text-surface-700-300">
   {#each shown as state (state)}
     <li class="flex items-center gap-1.5">
       <span class={["size-2 rounded-full", toneDot[clusterStates[state].tone]]}></span>
