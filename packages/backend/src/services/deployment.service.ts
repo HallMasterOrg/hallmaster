@@ -11,6 +11,7 @@ import type {
 } from "#schemas/deployment.schema";
 import type { Deployment, DeployWebhook } from "#schemas/webhook.schema";
 
+import ActivityService from "./activity.service";
 import ClusterOperationService from "./cluster-operation.service";
 import ClusterService, { type RolloutOutcome } from "./cluster.service";
 import DockerService from "./docker.service";
@@ -148,6 +149,10 @@ export default class DeploymentService {
     if (target === null) return;
 
     await this.start({ source: "AUTO_ROLLBACK", rolledBackToId: target.id }, target.tag);
+    await ActivityService.recordBySystem({
+      action: "deployments.auto-rollback",
+      details: { image: this.imageReference(target) },
+    });
   }
 
   public static async deploy({ tag }: DeployWebhook): Promise<Deployment> {

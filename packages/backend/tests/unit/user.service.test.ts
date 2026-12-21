@@ -258,12 +258,13 @@ describe("add the Discord team", () => {
 });
 
 describe("change the role of a member", () => {
-  it("saves the new role", async () => {
+  it("saves the new role and returns the previous one", async () => {
+    vi.mocked(UserRepository.findById).mockResolvedValue(viewer);
     vi.mocked(UserRepository.updateMemberRole).mockResolvedValue({ ...viewer, role: "ADMIN" });
 
     expect(await UserService.changeRole(viewer.id, "ADMIN")).toMatchObject({
-      id: viewer.id,
-      role: "ADMIN",
+      user: { id: viewer.id, role: "ADMIN" },
+      previousRole: "VIEWER",
     });
     expect(UserRepository.updateMemberRole).toHaveBeenCalledWith(viewer.id, "ADMIN");
   });
@@ -285,15 +286,19 @@ describe("change the role of a member", () => {
     await expect(UserService.changeRole(viewer.id, "ADMIN")).rejects.toMatchObject({
       status: 404,
     });
+    expect(UserRepository.updateMemberRole).not.toHaveBeenCalled();
   });
 });
 
 describe("remove a member", () => {
-  it("deletes the member", async () => {
+  it("deletes the member and returns who it was", async () => {
+    vi.mocked(UserRepository.findById).mockResolvedValue(viewer);
     vi.mocked(UserRepository.deleteMemberById).mockResolvedValue(true);
 
-    await UserService.removeMember(viewer.id);
-
+    expect(await UserService.removeMember(viewer.id)).toMatchObject({
+      id: viewer.id,
+      username: viewer.username,
+    });
     expect(UserRepository.deleteMemberById).toHaveBeenCalledWith(viewer.id);
   });
 

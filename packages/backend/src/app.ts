@@ -6,6 +6,7 @@ import { HTTPException } from "hono/http-exception";
 import { logger } from "hono/logger";
 import z from "zod";
 
+import activityController from "#controllers/activity.controller";
 import alertController from "#controllers/alert.controller";
 import authController from "#controllers/auth.controller";
 import botController from "#controllers/bot.controller";
@@ -94,6 +95,7 @@ app.get(
 );
 
 const routes = app
+  .route("/api/activity", activityController)
   .route("/api/alerts", alertController)
   .route("/api/auth", authController)
   .route("/api/bot", botController)

@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 
+import activity from "#middlewares/activity.middleware";
 import authMiddlewares, { adminOnly } from "#middlewares/auth.middlware";
 import validator from "#middlewares/validator.middleware";
 import { AlertWebhookSchema, UpdateAlertWebhookSchema } from "#schemas/alert-webhook.schema";
@@ -85,6 +86,7 @@ const alertController = new Hono()
       },
     }),
     ...adminOnly,
+    ...activity("alerts.webhook.update"),
     validator("json", UpdateAlertWebhookSchema),
     async (c) => {
       const webhook = await AlertWebhookService.update(c.req.valid("json"));
@@ -100,6 +102,7 @@ const alertController = new Hono()
       responses: { 200: webhookResponse, 404: botNotFound },
     }),
     ...adminOnly,
+    ...activity("alerts.webhook.remove"),
     async (c) => {
       const webhook = await AlertWebhookService.remove();
 
@@ -143,6 +146,7 @@ const alertController = new Hono()
       },
     }),
     ...adminOnly,
+    ...activity("alerts.webhook.test"),
     async (c) => {
       const webhook = await AlertWebhookService.test();
 

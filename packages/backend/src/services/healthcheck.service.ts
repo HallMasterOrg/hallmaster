@@ -89,15 +89,24 @@ export default class HealthcheckService {
     };
   }
 
-  public static async update(settings: HealthcheckSettings): Promise<Healthcheck> {
+  public static async update(
+    settings: HealthcheckSettings,
+  ): Promise<{ healthcheck: Healthcheck; commandChanged: boolean }> {
+    const previous = await ContainerImageRepository.findFirstHealthcheck();
+    if (previous === null) throw new NotFoundException({ message: "Container image not found" });
+
+    const healthcheckCommand = settings.command || null;
     const saved = await ContainerImageRepository.updateHealthcheck({
-      healthcheckCommand: settings.command || null,
+      healthcheckCommand,
       healthcheckStartPeriodSeconds: settings.startPeriodSeconds,
       readyDelaySeconds: settings.readyDelaySeconds,
       readyTimeoutSeconds: settings.readyTimeoutSeconds,
     });
     if (saved === null) throw new NotFoundException({ message: "Container image not found" });
 
-    return this.view();
+    return {
+      healthcheck: await this.view(),
+      commandChanged: previous.healthcheckCommand !== healthcheckCommand,
+    };
   }
 }

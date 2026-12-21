@@ -8,6 +8,7 @@
     ChartAreaIcon,
     ChevronRightIcon,
     ContainerIcon,
+    HistoryIcon,
     LayoutDashboardIcon,
     RocketIcon,
     SettingsIcon,
@@ -33,6 +34,7 @@
       { label: "Proxy", icon: WaypointsIcon, path: "/proxy" },
       { label: "Team", icon: Users, path: "/team" },
       { label: "Settings", icon: SettingsIcon, path: "/settings" },
+      { label: "Activity", icon: HistoryIcon, path: "/activity" },
     ],
   };
 </script>

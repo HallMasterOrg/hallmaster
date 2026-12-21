@@ -7,10 +7,15 @@ import type { Deployment as DeploymentRow } from "#prisma/client";
 import BotRepository from "#repositories/bot.repository";
 import ContainerImageRepository from "#repositories/container-image.repository";
 import DeploymentRepository from "#repositories/deployment.repository";
+import ActivityService from "#services/activity.service";
 import ClusterOperationService from "#services/cluster-operation.service";
 import ClusterService, { type RolloutOutcome } from "#services/cluster.service";
 import DeploymentService from "#services/deployment.service";
 import DockerService from "#services/docker.service";
+
+vi.mock("#services/activity.service", () => ({
+  default: { recordBySystem: vi.fn() },
+}));
 
 vi.mock("#repositories/bot.repository", () => ({
   default: { findFirstId: vi.fn() },
@@ -453,6 +458,10 @@ describe("auto rollback", () => {
         userName: null,
       }),
     );
+    expect(ActivityService.recordBySystem).toHaveBeenCalledExactlyOnceWith({
+      action: "deployments.auto-rollback",
+      details: { image: "registry.example.com:5000/bot:1.5" },
+    });
   });
 
   it("stops when the automatic rollback fails too", async () => {
@@ -481,6 +490,7 @@ describe("auto rollback", () => {
     await ClusterOperationService.idle();
 
     expect(ClusterService.redeploy).toHaveBeenCalledTimes(1);
+    expect(ActivityService.recordBySystem).not.toHaveBeenCalled();
   });
 
   it("does nothing when every cluster went back to its previous container", async () => {
@@ -490,6 +500,7 @@ describe("auto rollback", () => {
     await ClusterOperationService.idle();
 
     expect(ClusterService.redeploy).toHaveBeenCalledTimes(1);
+    expect(ActivityService.recordBySystem).not.toHaveBeenCalled();
   });
 
   it("redeploys the last successful deployment when the rollout threw", async () => {

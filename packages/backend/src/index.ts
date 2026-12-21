@@ -1,6 +1,7 @@
 import { serve } from "@hono/node-server";
 
 import env from "#lib/env";
+import ActivityService from "#services/activity.service";
 import AlertService from "#services/alert.service";
 import ClusterService from "#services/cluster.service";
 import DeploymentService from "#services/deployment.service";
@@ -31,6 +32,7 @@ ClusterService.recover().catch((error: unknown) => {
 AlertService.watch();
 
 ShardRecommendationService.start();
+ActivityService.start();
 
 MetricsService.start({
   intervalSeconds: env.METRICS_INTERVAL_SECONDS,

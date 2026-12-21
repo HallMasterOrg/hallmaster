@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
+import prisma from "#lib/database";
+
 import app from "../../src/app";
 import {
   addAdmin,
@@ -27,6 +29,8 @@ const REFUSALS = ["Viewers can't make changes", "Only the owner can manage the m
 const PUBLIC_PREFIXES = ["/api/auth/", "/api/webhooks/"];
 
 const VIEWER_READS = [
+  "GET /api/activity",
+  "GET /api/activity/actors",
   "GET /api/alerts",
   "GET /api/alerts/webhook",
   "GET /api/auth/me",
@@ -165,6 +169,11 @@ describe("viewer permissions", () => {
     }
 
     expect(allowed).toEqual([]);
+    expect(
+      await prisma.activity.findMany({
+        where: { actorId: VIEWER.id, action: { not: "auth.login" } },
+      }),
+    ).toEqual([]);
   });
 
   it("puts every change behind user auth, apart from the login and the CI webhooks", async () => {
@@ -190,7 +199,16 @@ describe("viewer permissions", () => {
   });
 
   it("lets a viewer read everything", async () => {
-    for (const path of ["/auth/me", "/bot", "/clusters", "/alerts", "/alerts/webhook", "/users"]) {
+    for (const path of [
+      "/auth/me",
+      "/bot",
+      "/clusters",
+      "/alerts",
+      "/alerts/webhook",
+      "/users",
+      "/activity",
+      "/activity/actors",
+    ]) {
       expect({ path, status: (await request(path, { token: viewerToken })).status }).toEqual({
         path,
         status: 200,

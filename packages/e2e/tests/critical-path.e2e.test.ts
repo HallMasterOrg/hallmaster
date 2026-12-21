@@ -349,6 +349,31 @@ describe("cluster actions", () => {
   });
 });
 
+describe("activity", () => {
+  const entry = (text: string | RegExp) => page.getByRole("listitem").filter({ hasText: text });
+
+  it("shows who restarted a cluster and changed the layout", async () => {
+    await page.getByRole("button", { name: "restart cluster 00" }).click();
+    await visible(page.getByText("Cluster 00 successfully restarted"));
+
+    await page.getByRole("link", { name: "Activity" }).click();
+    await page.waitForURL("**/activity");
+
+    await visible(entry(`${OWNER.global_name} restarted cluster 0`));
+    await visible(entry(`${OWNER.global_name} stopped cluster 1`));
+    await visible(entry(new RegExp(`${OWNER.global_name} changed the layout to 2 clusters`)));
+  });
+
+  it("filters the entries by action", async () => {
+    await page.getByLabel("Actions").selectOption("clusters");
+    await page.waitForURL("**/activity?group=clusters");
+
+    await visible(entry(`${OWNER.global_name} restarted cluster 0`));
+    expect(await entry("signed in").count()).toBe(0);
+    expect(await entry("changed the environment").count()).toBe(0);
+  });
+});
+
 describe("alerts", () => {
   it("posts the alerts to a Discord webhook with the chosen mentions", async () => {
     await page.goto("/alerts");

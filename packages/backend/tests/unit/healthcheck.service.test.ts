@@ -143,6 +143,21 @@ describe("healthcheck settings", () => {
     });
   });
 
+  it("tells whether the command changed, without returning it twice", async () => {
+    const settings = { startPeriodSeconds: 90, readyDelaySeconds: null, readyTimeoutSeconds: 600 };
+
+    const same = await HealthcheckService.update({ ...settings, command: "test -f /tmp/healthy" });
+    const changed = await HealthcheckService.update({ ...settings, command: "node check.js" });
+    const removed = await HealthcheckService.update({ ...settings, command: "" });
+
+    expect([same, changed, removed].map(({ commandChanged }) => commandChanged)).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    expect(same.healthcheck.command).toBe("test -f /tmp/healthy");
+  });
+
   it("reports a 404 without a container image", async () => {
     vi.mocked(ContainerImageRepository.findFirstHealthcheck).mockResolvedValue(null);
     vi.mocked(ContainerImageRepository.updateHealthcheck).mockResolvedValue(null);

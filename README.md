@@ -23,6 +23,7 @@ HallMaster is an open-source platform designed to centralize the orchestration a
 - Lets you set the healthcheck of the clusters and how long a deployment waits for them from the settings, without rebuilding the image.
 - Publishes an optional status page at `/status` for the users of your bot: whether each cluster is online, the uptime of the last 90 days, the recent incidents and the state of the Discord Gateway and API. It shows no container, image, log or alert message. Turn it on in the settings.
 - Runs an optional proxy in front of the Discord API, so every cluster shares the rate limits of the bot instead of each one hitting them on its own (see [Discord API proxy](#discord-api-proxy)).
+- Keeps an activity log of the changes made to the instance for 90 days: who did what and when, whether a member, the CI or HallMaster itself (for example when it puts the previous version back after a failed deployment). Every member can read it from the Activity page. It never stores a secret: no token, registry password, webhook URL or environment variable value.
 
 ## What it does not do
 
@@ -40,7 +41,7 @@ HallMaster is an open-source platform designed to centralize the orchestration a
 
 - **Owner**: everything an admin can do, plus managing the members and handing the instance over to an admin. An instance always has exactly one owner.
 - **Admin**: manages the bot: the token, the image, the environment variables, the cluster layout, the cluster actions, the redeploys and the alerts webhook.
-- **Viewer**: looks at everything (the clusters with their logs and stats, the layout, the settings, the alerts and the team) but changes nothing. A viewer sees the names of the environment variables, never their values, nor the text of the healthcheck command (only whether a custom command, the image's HEALTHCHECK or none is used), and never the bot token. The API answers their changes with a 403.
+- **Viewer**: looks at everything (the clusters with their logs and stats, the layout, the settings, the alerts, the team and the activity log) but changes nothing. A viewer sees the names of the environment variables, never their values, nor the text of the healthcheck command (only whether a custom command, the image's HEALTHCHECK or none is used), and never the bot token. The API answers their changes with a 403, and a refused change is not written to the activity log. The log never holds what a viewer cannot see: it keeps the names of the environment variables and whether the healthcheck command changed, never a value, a command or a token.
 
 The **Sync** button of the Team page adds the members of the bot's team from the Discord Developer Portal. Admins and developers become admins, read-only members (`read_only`) become viewers, and members who can already log in keep their role.
 

@@ -90,21 +90,27 @@ export default class UserService {
     return created.map((user) => this.toUser(user));
   }
 
-  public static async changeRole(id: UserId, role: MemberRole): Promise<User> {
+  public static async changeRole(
+    id: UserId,
+    role: MemberRole,
+  ): Promise<{ user: User; previousRole: UserRow["role"] }> {
+    const previous = await this.findById(id);
     const user = await UserRepository.updateMemberRole(id, role);
-    if (user !== null) return this.toUser(user);
+    if (user === null) {
+      throw new BadRequestException({
+        message: "The owner keeps their role, hand the instance over instead",
+      });
+    }
 
-    await this.findById(id);
-    throw new BadRequestException({
-      message: "The owner keeps their role, hand the instance over instead",
-    });
+    return { user: this.toUser(user), previousRole: previous.role };
   }
 
-  public static async removeMember(id: UserId) {
-    if (await UserRepository.deleteMemberById(id)) return;
+  public static async removeMember(id: UserId): Promise<User> {
+    const user = await this.findById(id);
+    if (!(await UserRepository.deleteMemberById(id)))
+      throw new BadRequestException({ message: "The owner cannot be removed" });
 
-    await this.findById(id);
-    throw new BadRequestException({ message: "The owner cannot be removed" });
+    return this.toUser(user);
   }
 
   public static async transferOwnership(owner: UserRow, id: UserId): Promise<User[]> {

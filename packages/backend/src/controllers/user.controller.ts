@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 
+import activity from "#middlewares/activity.middleware";
 import authMiddlewares, { ownerOnly, type AuthEnv } from "#middlewares/auth.middlware";
 import validator from "#middlewares/validator.middleware";
 import { ApiErrorSchema } from "#schemas/error.schema";
@@ -11,6 +12,7 @@ import {
   UserSchema,
   UsersSchema,
 } from "#schemas/user.schema";
+import ActivityService from "#services/activity.service";
 import UserService from "#services/user.service";
 
 const tags = ["Users"];
@@ -93,10 +95,15 @@ const userController = new Hono<AuthEnv>()
       },
     }),
     ...ownerOnly,
+    ...activity("user.add"),
     validator("json", AddUserSchema),
     async (c) => {
       const { id, role } = c.req.valid("json");
       const user = await UserService.addMember(id, role);
+      c.set("activity", {
+        target: { id: user.id, name: ActivityService.userName(user) },
+        details: { role },
+      });
 
       return c.json(user, 201);
     },
@@ -138,7 +145,20 @@ const userController = new Hono<AuthEnv>()
       },
     }),
     ...ownerOnly,
-    async (c) => c.json(await UserService.addDiscordTeam()),
+    ...activity("user.team-sync"),
+    async (c) => {
+      const users = await UserService.addDiscordTeam();
+      c.set("activity", {
+        details: {
+          added: users.map((user) => ActivityService.userName(user)),
+          viewers: users
+            .filter(({ role }) => role === "VIEWER")
+            .map((user) => ActivityService.userName(user)),
+        },
+      });
+
+      return c.json(users);
+    },
   )
   .delete(
     "/:id",
@@ -160,10 +180,12 @@ const userController = new Hono<AuthEnv>()
       },
     }),
     ...ownerOnly,
+    ...activity("user.remove"),
     validator("param", UserIdParamSchema),
     async (c) => {
       const { id } = c.req.valid("param");
-      await UserService.removeMember(id);
+      const user = await UserService.removeMember(id);
+      c.set("activity", { target: { id, name: ActivityService.userName(user) } });
 
       return c.body(null, 204);
     },
@@ -193,12 +215,17 @@ const userController = new Hono<AuthEnv>()
       },
     }),
     ...ownerOnly,
+    ...activity("user.role"),
     validator("param", UserIdParamSchema),
     validator("json", UpdateUserRoleSchema),
     async (c) => {
       const { id } = c.req.valid("param");
       const { role } = c.req.valid("json");
-      const user = await UserService.changeRole(id, role);
+      const { user, previousRole } = await UserService.changeRole(id, role);
+      c.set("activity", {
+        target: { id, name: ActivityService.userName(user) },
+        details: { from: previousRole, to: user.role },
+      });
 
       return c.json(user);
     },
@@ -246,10 +273,15 @@ const userController = new Hono<AuthEnv>()
       },
     }),
     ...ownerOnly,
+    ...activity("user.ownership"),
     validator("param", UserIdParamSchema),
     async (c) => {
       const { id } = c.req.valid("param");
       const users = await UserService.transferOwnership(c.get("user"), id);
+      const owner = users.find((user) => user.id === id);
+      c.set("activity", {
+        target: { id, name: owner === undefined ? null : ActivityService.userName(owner) },
+      });
 
       return c.json(users);
     },

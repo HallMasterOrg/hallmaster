@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 
+import activity from "#middlewares/activity.middleware";
 import authMiddlewares, { adminOnly } from "#middlewares/auth.middlware";
 import validator from "#middlewares/validator.middleware";
 import { ApiErrorSchema } from "#schemas/error.schema";
@@ -47,9 +48,11 @@ const statusPageController = new Hono()
       responses: { 200: settingsResponse, 404: botNotFound },
     }),
     ...adminOnly,
+    ...activity("status-page.update"),
     validator("json", UpdateStatusPageSchema),
     async (c) => {
       const settings = await StatusPageService.updateSettings(c.req.valid("json"));
+      c.set("activity", { details: { enabled: settings.enabled } });
 
       return c.json(settings, 200);
     },
