@@ -40,7 +40,7 @@ HallMaster is an open-source platform designed to centralize the orchestration a
 
 - **Owner**: everything an admin can do, plus managing the members and handing the instance over to an admin. An instance always has exactly one owner.
 - **Admin**: manages the bot: the token, the image, the environment variables, the cluster layout, the cluster actions, the redeploys and the alerts webhook.
-- **Viewer**: looks at everything (the clusters with their logs and stats, the layout, the settings, the alerts and the team) but changes nothing. A viewer sees the names of the environment variables, never their values, and never the bot token. The API answers their changes with a 403.
+- **Viewer**: looks at everything (the clusters with their logs and stats, the layout, the settings, the alerts and the team) but changes nothing. A viewer sees the names of the environment variables, never their values, nor the text of the healthcheck command (only whether a custom command, the image's HEALTHCHECK or none is used), and never the bot token. The API answers their changes with a 403.
 
 The **Sync** button of the Team page adds the members of the bot's team from the Discord Developer Portal. Admins and developers become admins, read-only members (`read_only`) become viewers, and members who can already log in keep their role.
 

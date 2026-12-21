@@ -1,8 +1,13 @@
 import { NotFoundException } from "#exceptions/http-exceptions";
 import env from "#lib/env";
-import type { ContainerImage } from "#prisma/client";
+import { canManage } from "#lib/roles";
+import type { ContainerImage, UserRole } from "#prisma/client";
 import ContainerImageRepository from "#repositories/container-image.repository";
-import type { Healthcheck, HealthcheckSettings } from "#schemas/healthcheck.schema";
+import type {
+  Healthcheck,
+  HealthcheckSettings,
+  HealthcheckSource,
+} from "#schemas/healthcheck.schema";
 
 import DockerService, { type ContainerHealthcheck, type Readiness } from "./docker.service";
 
@@ -57,13 +62,26 @@ export default class HealthcheckService {
     };
   }
 
-  public static async get(): Promise<Healthcheck> {
+  public static async get(role: UserRole): Promise<Healthcheck> {
+    const healthcheck = await this.view();
+    if (canManage(role)) return healthcheck;
+
+    return { ...healthcheck, command: null, imageHealthcheck: null };
+  }
+
+  private static async view(): Promise<Healthcheck> {
     const saved = await ContainerImageRepository.findFirstHealthcheck();
     if (saved === null) throw new NotFoundException({ message: "Container image not found" });
 
+    const imageHealthcheck = await DockerService.imageHealthcheck(saved);
+    let source: HealthcheckSource = "NONE";
+    if (saved.healthcheckCommand !== null) source = "COMMAND";
+    else if (imageHealthcheck !== null) source = "IMAGE";
+
     return {
       ...this.settings(saved),
-      imageHealthcheck: await DockerService.imageHealthcheck(saved),
+      source,
+      imageHealthcheck,
       defaults: {
         readyDelaySeconds: env.CLUSTER_READY_DELAY_SECONDS,
         readyTimeoutSeconds: env.CLUSTER_READY_TIMEOUT_SECONDS,
@@ -80,6 +98,6 @@ export default class HealthcheckService {
     });
     if (saved === null) throw new NotFoundException({ message: "Container image not found" });
 
-    return this.get();
+    return this.view();
   }
 }

@@ -613,7 +613,7 @@ const botController = new Hono()
     describeRoute({
       tags,
       description:
-        "Get the healthcheck given to the clusters, the image's own HEALTHCHECK and how a deployment waits for a cluster to be ready",
+        "Get the healthcheck given to the clusters, the image's own HEALTHCHECK and how a deployment waits for a cluster to be ready. Viewers get no command text, only where the healthcheck comes from",
       responses: {
         200: {
           description: "OK",
@@ -642,7 +642,7 @@ const botController = new Hono()
       },
     }),
     async (c) => {
-      const healthcheck = await HealthcheckService.get();
+      const healthcheck = await HealthcheckService.get(c.get("user").role);
 
       return c.json(healthcheck, 200);
     },

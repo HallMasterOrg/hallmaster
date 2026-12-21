@@ -27,6 +27,8 @@
 
   let saved = $derived(await healthcheck);
   let command = $derived(fields.command.value()?.trim() ?? "");
+  let custom = $derived(editable ? command !== "" : saved.source === "COMMAND");
+  let fromImage = $derived(editable ? !!saved.imageHealthcheck : saved.source === "IMAGE");
   let changed = $derived(
     command !== (saved.command ?? "") ||
       fields.startPeriodSeconds.value() !== saved.startPeriodSeconds ||
@@ -72,24 +74,29 @@
 >
   <fieldset class="contents" disabled={!editable}>
     <div class="flex flex-col gap-1">
-      <LabeledInput
-        label="Healthcheck command"
-        class="font-mono text-sm"
-        placeholder={saved.imageHealthcheck ?? "test -f /tmp/healthy"}
-        autocomplete="off"
-        spellcheck="false"
-        {...fields.command.as("text")}
-        issues={fields.command.issues()}
-      />
+      {#if editable}
+        <LabeledInput
+          label="Healthcheck command"
+          class="font-mono text-sm"
+          placeholder={saved.imageHealthcheck ?? "test -f /tmp/healthy"}
+          autocomplete="off"
+          spellcheck="false"
+          {...fields.command.as("text")}
+          issues={fields.command.issues()}
+        />
+      {/if}
 
-      {#if command}
+      {#if custom && editable}
         <p class="ml-1 text-xs text-surface-700-300">
           Runs with sh in each cluster{saved.imageHealthcheck ? ", instead of the image's" : ""}
         </p>
-      {:else if saved.imageHealthcheck}
+      {:else if custom}
+        <span class="badge w-fit preset-tonal font-mono">Custom command</span>
+        <p class="mt-2 text-xs text-surface-700-300">Only admins can see the command</p>
+      {:else if fromImage}
         <p class="ml-1 flex items-center gap-1.5 text-xs text-surface-700-300">
           <CircleCheckIcon class="size-elem-sm text-success-600-400" />
-          Using the image's HEALTHCHECK
+          Using the image's HEALTHCHECK{editable ? "" : ", only admins can see it"}
         </p>
       {:else}
         <p class="ml-1 flex items-start gap-1.5 text-xs text-surface-700-300">
@@ -104,7 +111,7 @@
     </div>
 
     <div class="grid gap-2 sm:grid-cols-2">
-      <div hidden={!command}>
+      <div hidden={!custom}>
         <LabeledInput
           label="Grace period"
           title="Time a cluster gets to connect before failed checks count"
@@ -115,7 +122,7 @@
           suffix={seconds}
         />
       </div>
-      <div hidden={!!command || !!saved.imageHealthcheck}>
+      <div hidden={custom || fromImage}>
         <LabeledInput
           label="Ready after"
           title="Without a healthcheck, how long a cluster must keep running to count as ready"

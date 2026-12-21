@@ -86,8 +86,9 @@ describe("healthcheck settings", () => {
   it("tells the saved settings, the image's HEALTHCHECK and the defaults", async () => {
     vi.mocked(DockerService.imageHealthcheck).mockResolvedValue("node healthcheck.js");
 
-    await expect(HealthcheckService.get()).resolves.toEqual({
+    await expect(HealthcheckService.get("ADMIN")).resolves.toEqual({
       command: "test -f /tmp/healthy",
+      source: "COMMAND",
       startPeriodSeconds: 90,
       readyDelaySeconds: null,
       readyTimeoutSeconds: 600,
@@ -95,6 +96,35 @@ describe("healthcheck settings", () => {
       defaults: { readyDelaySeconds: 10, readyTimeoutSeconds: 300 },
     });
     expect(DockerService.imageHealthcheck).toHaveBeenCalledWith(saved);
+  });
+
+  it("tells a viewer where the healthcheck comes from, without its command", async () => {
+    vi.mocked(DockerService.imageHealthcheck).mockResolvedValue("node healthcheck.js");
+
+    await expect(HealthcheckService.get("VIEWER")).resolves.toMatchObject({
+      command: null,
+      source: "COMMAND",
+      imageHealthcheck: null,
+      startPeriodSeconds: 90,
+      readyTimeoutSeconds: 600,
+    });
+  });
+
+  it.each([
+    ["node healthcheck.js", "IMAGE"],
+    [null, "NONE"],
+  ])("falls back on the image's HEALTHCHECK (%s)", async (image, source) => {
+    vi.mocked(ContainerImageRepository.findFirstHealthcheck).mockResolvedValue({
+      ...saved,
+      healthcheckCommand: null,
+    });
+    vi.mocked(DockerService.imageHealthcheck).mockResolvedValue(image);
+
+    await expect(HealthcheckService.get("VIEWER")).resolves.toMatchObject({
+      command: null,
+      source,
+      imageHealthcheck: null,
+    });
   });
 
   it("saves an empty command as no command", async () => {
@@ -117,7 +147,7 @@ describe("healthcheck settings", () => {
     vi.mocked(ContainerImageRepository.findFirstHealthcheck).mockResolvedValue(null);
     vi.mocked(ContainerImageRepository.updateHealthcheck).mockResolvedValue(null);
 
-    await expect(HealthcheckService.get()).rejects.toMatchObject({ status: 404 });
+    await expect(HealthcheckService.get("OWNER")).rejects.toMatchObject({ status: 404 });
     await expect(
       HealthcheckService.update({
         command: null,

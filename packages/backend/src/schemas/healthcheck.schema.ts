@@ -23,9 +23,20 @@ export const HealthcheckSettingsSchema = z.object({
 });
 export type HealthcheckSettings = z.infer<typeof HealthcheckSettingsSchema>;
 
+export const HealthcheckSourceSchema = z.enum(["COMMAND", "IMAGE", "NONE"]).meta({
+  description:
+    "What tells that a cluster is healthy: the saved command, the image's HEALTHCHECK, or nothing",
+});
+export type HealthcheckSource = z.infer<typeof HealthcheckSourceSchema>;
+
 export const HealthcheckSchema = HealthcheckSettingsSchema.extend({
+  command: z.string().nullable().meta({
+    description:
+      "Shell command run inside each cluster container, null when none is saved and for viewers",
+  }),
+  source: HealthcheckSourceSchema,
   imageHealthcheck: z.string().nullable().meta({
-    description: "Command of the saved image's HEALTHCHECK, null when it has none",
+    description: "Command of the saved image's HEALTHCHECK, null when it has none and for viewers",
   }),
   defaults: z
     .object({

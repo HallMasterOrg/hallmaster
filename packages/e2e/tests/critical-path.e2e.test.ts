@@ -887,7 +887,11 @@ describe("viewers", () => {
     ]) {
       expect(await viewer.getByRole("button", { name }).count()).toBe(0);
     }
-    expect(await viewer.getByLabel("Healthcheck command").isDisabled()).toBe(true);
+    const healthcheck = viewer.getByRole("form", { name: "Healthcheck" });
+    await visible(healthcheck.getByText("Custom command"));
+    await visible(healthcheck.getByText("Only admins can see the command"));
+    expect(await viewer.getByLabel("Healthcheck command").count()).toBe(0);
+    expect(await viewer.getByText("test -f /etc/nginx/nginx.conf").count()).toBe(0);
     expect(await viewer.getByLabel("Bot token").count()).toBe(0);
 
     await viewer.goto("/alerts/notifications");
