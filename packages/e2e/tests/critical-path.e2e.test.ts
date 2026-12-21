@@ -687,7 +687,7 @@ describe("proxy", () => {
   const status = () => page.getByRole("status").textContent();
 
   it("runs the proxy once it is turned on and asks to redeploy the clusters", async () => {
-    await page.goto("/proxy");
+    await page.goto("/proxy/settings");
     await expect.poll(status).toContain("Not running");
 
     await page.getByText("Send the clusters through the proxy").click();
@@ -702,13 +702,18 @@ describe("proxy", () => {
     await limit.fill("120");
     await page.getByRole("button", { name: "Save the global limit" }).click();
 
-    await expect.poll(() => page.getByText("120/s global").count(), { timeout: 15_000 }).toBe(1);
+    await page.getByRole("link", { name: "Activity" }).click();
+    await expect.poll(() => page.getByText("max 120/s").count(), { timeout: 15_000 }).toBe(1);
+    await expect.poll(status).toContain("Running");
   });
 
   it("removes the proxy once it is turned off", async () => {
+    await page.goto("/proxy/settings");
     await page.getByText("Send the clusters through the proxy").click();
 
     await expect.poll(status, { timeout: 30_000 }).toContain("Not running");
+
+    await page.goto("/proxy");
     await visible(page.getByText("Turn the proxy on to see what goes through it"));
   });
 });
@@ -890,7 +895,7 @@ describe("viewers", () => {
       .poll(() => viewer.getByLabel("Roll back automatically when a deploy fails").isDisabled())
       .toBe(true);
 
-    await viewer.goto("/proxy");
+    await viewer.goto("/proxy/settings");
     await visible(viewer.getByText("Global limit, shared by every cluster"));
     for (const name of ["Save the global limit", "Update the proxy"]) {
       expect(await viewer.getByRole("button", { name }).count()).toBe(0);

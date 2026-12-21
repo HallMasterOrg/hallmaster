@@ -7,6 +7,7 @@
     ShieldAlertIcon,
     TimerIcon,
     TrafficConeIcon,
+    TriangleAlertIcon,
   } from "@lucide/svelte";
 
   import Widget from "#lib/components/Widget.svelte";
@@ -14,11 +15,12 @@
   import formatDuration from "#lib/utils/formatDuration.ts";
 
   import ProxyChart from "./ProxyChart.svelte";
+  import Status from "./Status.svelte";
 
   const stats = getProxyStats();
 
   let { current, series, intervalSeconds } = $derived(await stats);
-  let { enabled, state } = $derived(await getProxy());
+  let { enabled, state, error } = $derived(await getProxy());
 
   $effect(() => {
     const interval = setInterval(() => stats.refresh(), intervalSeconds * 1_000);
@@ -64,7 +66,7 @@
   const precise = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
   const milliseconds = (value: number) =>
     value >= 1_000 ? `${precise.format(value / 1_000)} s` : `${precise.format(value)} ms`;
-  const perSecond = (value: number) => `${number.format(value)}/s`;
+  const perSecond = (value: number) => `${precise.format(value)}/s`;
   const count = (value: number) => number.format(Math.round(value));
   const shortVersion = (version: string) =>
     /^[0-9a-f]{40}$/.test(version) ? version.slice(0, 7) : version;
@@ -82,7 +84,6 @@
 
   let rate = $derived(series.at(-1)?.requestsPerSecond ?? 0);
   let discordLimited = $derived(total(({ discordRateLimited }) => discordRateLimited));
-  let answered = $derived(total(({ proxyRateLimited, rejected }) => proxyRateLimited + rejected));
   let level = $derived(current ? levels[current.invalid.level] : levels.normal);
   let invalidShare = $derived(current ? current.invalid.window / current.invalid.limit : 0);
   let responses = $derived(
@@ -91,69 +92,67 @@
   let responsesTotal = $derived(responses.reduce((sum, [, value]) => sum + value, 0));
 </script>
 
-{#snippet tile(label: string, value: string, detail?: string, valueClass?: string)}
+{#snippet tile(label: string, value: string, detail: string, valueClass?: string)}
   <div class="flex flex-col gap-0.5 rounded-container bg-surface-100-900 p-3">
     <p class="text-xs text-surface-700-300">{label}</p>
     <p class={["text-xl font-bold tabular-nums", valueClass]}>{value}</p>
-    {#if detail}
-      <p class="text-xs wrap-anywhere text-surface-700-300 tabular-nums">{detail}</p>
-    {/if}
+    <p class="text-xs text-surface-700-300 tabular-nums">{detail}</p>
   </div>
 {/snippet}
 
-{#if current === null}
-  <p class="rounded-container bg-surface-100-900 p-6 text-center text-sm text-surface-700-300">
-    {#if !enabled && state === "MISSING"}
-      Turn the proxy on to see what goes through it
-    {:else}
-      No figures yet, the proxy reports every {intervalSeconds} seconds once it runs
-    {/if}
-  </p>
+{#if !enabled && state === "MISSING"}
+  <div
+    class="flex flex-col items-center gap-3 card border border-dashed border-surface-300-700 p-8 text-center text-sm text-surface-700-300"
+  >
+    <p>Turn the proxy on to see what goes through it</p>
+    <a class="btn preset-tonal btn-sm" href="/proxy/settings">Set up the proxy</a>
+  </div>
 {:else}
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <Status />
+    {#if current}
+      <p class="text-xs text-surface-700-300">version {shortVersion(current.version)}</p>
+    {/if}
+  </div>
+
+  {#if error}
+    <p class="flex items-start gap-1.5 text-xs text-error-600-400" role="alert">
+      <TriangleAlertIcon class="size-elem-sm shrink-0" />
+      {error}
+    </p>
+  {/if}
+{/if}
+
+{#if current}
   <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
     {@render tile(
       "Requests",
       perSecond(rate),
-      `${count(current.requests)} since start · ${count(current.inFlight)} in flight`,
+      `max ${count(current.globalLimit)}/s · ${count(current.requests)} since start`,
     )}
     {@render tile(
       "429 from Discord",
       count(discordLimited),
-      `last hour · ${count(current.rateLimited.global)} global since start`,
+      "in the last hour",
       discordLimited > 0 ? "text-warning-600-400" : undefined,
     )}
-    {@render tile(
-      "Answered locally",
-      count(answered),
-      `last hour · waits over ${formatDuration(current.maxWaitMs)} and guards`,
-    )}
-    {@render tile(
-      "Waiting",
-      count(current.waiting),
-      `${count(current.buckets.tracked)} buckets · ${count(current.globalLimit)}/s global`,
-    )}
-    {@render tile(
-      "Queue wait",
-      current.queueP50Ms === null ? "–" : milliseconds(current.queueP50Ms),
-      current.queueP99Ms === null ? "p50" : `p50 · p99 ${milliseconds(current.queueP99Ms)}`,
-    )}
+    {@render tile("Waiting", count(current.waiting), "held back by the limits")}
     {@render tile(
       "Discord latency",
       current.upstreamP50Ms === null ? "–" : milliseconds(current.upstreamP50Ms),
-      current.upstreamP99Ms === null ? "p50" : `p50 · p99 ${milliseconds(current.upstreamP99Ms)}`,
-    )}
-    {@render tile(
-      "Upstream errors",
-      count(current.upstreamErrors),
-      "timeouts and unreachable Discord",
-      current.upstreamErrors > 0 ? "text-error-600-400" : undefined,
-    )}
-    {@render tile(
-      "Uptime",
-      formatDuration(current.uptimeSeconds * 1_000),
-      `version ${shortVersion(current.version)}`,
+      current.upstreamP99Ms === null
+        ? "no request yet"
+        : `99% under ${milliseconds(current.upstreamP99Ms)}`,
     )}
   </div>
+
+  {#if current.upstreamErrors > 0}
+    <p class="flex items-start gap-1.5 text-sm text-error-600-400">
+      <TriangleAlertIcon class="size-elem-sm shrink-0 self-center" />
+      {count(current.upstreamErrors)} request{current.upstreamErrors === 1 ? "" : "s"} got no answer from
+      Discord since start
+    </p>
+  {/if}
 
   <div class="flex flex-col gap-2 rounded-container bg-surface-100-900 p-3">
     <div class="flex flex-wrap items-baseline justify-between gap-2">
@@ -360,4 +359,8 @@
       </table>
     </div>
   {/if}
+{:else if enabled || state !== "MISSING"}
+  <p class="rounded-container bg-surface-100-900 p-6 text-center text-sm text-surface-700-300">
+    No figures yet, the proxy reports every {intervalSeconds} seconds once it runs
+  </p>
 {/if}

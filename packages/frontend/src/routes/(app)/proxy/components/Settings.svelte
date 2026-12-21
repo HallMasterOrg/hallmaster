@@ -1,24 +1,16 @@
 <script lang="ts">
-  import type { ProxyState } from "@hallmaster/backend/schemas";
-  import {
-    CircleAlertIcon,
-    CircleCheckIcon,
-    CircleOffIcon,
-    LoaderCircleIcon,
-    RefreshCwIcon,
-    TriangleAlertIcon,
-  } from "@lucide/svelte";
+  import { RefreshCwIcon, TriangleAlertIcon } from "@lucide/svelte";
   import { Switch } from "@skeletonlabs/skeleton-svelte";
 
   import ConfirmButton from "#lib/components/ConfirmButton.svelte";
   import { getUser } from "#lib/remotes/auth.remote.ts";
   import { getProxy, updateProxy, upgradeProxy } from "#lib/remotes/proxy.remote.ts";
   import canEdit from "#lib/utils/canEdit.ts";
-  import formatDuration from "#lib/utils/formatDuration.ts";
   import toaster from "#lib/utils/toaster.ts";
   import toastError from "#lib/utils/toastError.ts";
 
   import RedeployClusters from "../../settings/components/RedeployClusters.svelte";
+  import Status from "./Status.svelte";
 
   const proxy = getProxy();
   const editable = canEdit(await getUser());
@@ -29,23 +21,6 @@
   let busy = $derived(!!updateProxy.pending || !!upgradeProxy.pending);
   let pending = $derived(current.clusters.total - current.clusters.proxied);
   let behind = $derived(current.enabled ? pending : current.clusters.proxied);
-
-  const states = {
-    RUNNING: { label: "Running", icon: CircleCheckIcon, class: "text-success-600-400" },
-    STARTING: { label: "Starting", icon: LoaderCircleIcon, class: "text-warning-600-400" },
-    UNHEALTHY: { label: "Unhealthy", icon: CircleAlertIcon, class: "text-error-600-400" },
-    STOPPED: { label: "Stopped", icon: CircleAlertIcon, class: "text-error-600-400" },
-    MISSING: { label: "Not running", icon: CircleOffIcon, class: "text-surface-700-300" },
-  } satisfies Record<ProxyState, unknown>;
-
-  let state = $derived(states[current.state]);
-  let starting = $derived(current.state === "STARTING");
-
-  $effect(() => {
-    const interval = setInterval(() => proxy.refresh(), starting ? 2_000 : 5_000);
-
-    return () => clearInterval(interval);
-  });
 
   function save(enabled: boolean, globalLimit: number) {
     toaster.promise(updateProxy({ enabled, globalLimit }), {
@@ -83,15 +58,7 @@
     <Switch.HiddenInput />
   </Switch>
 
-  <p class={["flex items-center gap-1.5 text-sm", state.class]} role="status">
-    <state.icon class={["size-elem-sm", starting && "animate-spin"]} />
-    {state.label}
-    {#if current.startedAt}
-      <span class="text-xs text-surface-700-300">
-        for {formatDuration(Date.now() - Date.parse(current.startedAt))}
-      </span>
-    {/if}
-  </p>
+  <Status />
 </div>
 
 {#if current.error}
