@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 
-import authMiddlewares from "#middlewares/auth.middlware";
+import authMiddlewares, { adminOnly } from "#middlewares/auth.middlware";
 import validator from "#middlewares/validator.middleware";
 import { ApiErrorSchema } from "#schemas/error.schema";
 import { StatusPageSettingsSchema, UpdateStatusPageSchema } from "#schemas/status-page.schema";
@@ -46,6 +46,7 @@ const statusPageController = new Hono()
       description: "Turn the public status page on or off and set what it shows",
       responses: { 200: settingsResponse, 404: botNotFound },
     }),
+    ...adminOnly,
     validator("json", UpdateStatusPageSchema),
     async (c) => {
       const settings = await StatusPageService.updateSettings(c.req.valid("json"));

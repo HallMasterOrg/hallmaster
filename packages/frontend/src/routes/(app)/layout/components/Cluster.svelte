@@ -10,13 +10,16 @@
     index: number;
     layout: LayoutManager;
     cluster: LayoutManager["clusters"][number];
+    editable: boolean;
   }
 
-  let { index, layout, cluster }: Props = $props();
+  let { index, layout, cluster, editable }: Props = $props();
+
+  let cells = $derived(cluster.shards!.size + (editable ? 1 : 0));
 </script>
 
-{const columns = $derived(Math.round(Math.sqrt((cluster.shards!.size + 1) * (16 / 8))))}
-{const rows = $derived(Math.ceil((cluster.shards!.size + 1) / columns))}
+{const columns = $derived(Math.max(1, Math.round(Math.sqrt(cells * (16 / 8)))))}
+{const rows = $derived(Math.ceil(cells / columns))}
 
 <Widget
   icon={ContainerIcon}
@@ -33,7 +36,7 @@
   }}
 >
   {#snippet action()}
-    {#if cluster.state !== "deleted"}
+    {#if editable && cluster.state !== "deleted"}
       <div class="flex gap-1">
         <button
           class="btn-icon transition-colors btn-icon-sm hover:bg-surface-100-900 hover:text-error-800-200"
@@ -65,7 +68,7 @@
       <Shard {id} {state} />
     {/each}
 
-    {#if cluster.state !== "deleted"}
+    {#if editable && cluster.state !== "deleted"}
       <div class={["flex", "*:h-full *:w-full *:p-0"]}>
         <button
           class="btn-icon rounded-r-none text-surface-700-300 hover:bg-surface-100-900 hover:text-error-700-300"

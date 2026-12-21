@@ -130,17 +130,29 @@ export const ADMIN: DiscordUser = {
   avatar: null,
 };
 
-export function addAdmin(token: string, user: DiscordUser) {
+export const VIEWER: DiscordUser = {
+  id: "555555555555555555",
+  username: "viewer",
+  global_name: "Viewer",
+  discriminator: "0",
+  avatar: null,
+};
+
+export function addAdmin(token: string, user: DiscordUser, role?: string) {
   vi.spyOn(DiscordService, "getUserById").mockResolvedValue(user);
 
-  return request("/users", { method: "POST", token, body: { id: user.id } });
+  return request("/users", { method: "POST", token, body: { id: user.id, role } });
 }
 
-export async function register() {
-  const response = await logInWithDiscord(OWNER);
+export async function logIn(user: DiscordUser) {
+  const response = await logInWithDiscord(user);
   const { token } = (await response.json()) as { token: string };
 
   return token;
+}
+
+export function register() {
+  return logIn(OWNER);
 }
 
 export async function openEvents(path: string, token: string) {

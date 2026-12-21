@@ -123,6 +123,8 @@ pnpm browsers:install # once, downloads Chromium
 pnpm test
 ```
 
+Every new backend route that changes something (any method but `GET`) must spread `...adminOnly` from `#middlewares/auth.middlware` right after its `describeRoute(...)` and before its validators, so viewers get a 403 before their request is read. A new `GET` route must not return a secret, and has to be added to the list of reads allowed to viewers in `tests/integration/permissions.test.ts`, which fails until it is. On the dashboard, hide the controls that change something with `canEdit(await getUser())`.
+
 Backend tests live in `tests/unit` (one file per service) and `tests/integration` (one file per route group). End-to-end tests live in `packages/e2e/tests` and follow the user flows of the dashboard; when one fails, the server logs and a screenshot of the page are written to `packages/e2e/.logs`.
 
 ## Reporting bugs

@@ -6,11 +6,13 @@
 
   import BoundaryFailed from "#lib/components/BoundaryFailed.svelte";
   import { getActiveAlerts } from "#lib/remotes/alerts.remote.ts";
+  import { getUser } from "#lib/remotes/auth.remote.ts";
   import {
     getClusters,
     getClustersLive,
     getOutdatedClusters,
   } from "#lib/remotes/clusters.remote.ts";
+  import canEdit from "#lib/utils/canEdit.ts";
   import follow from "#lib/utils/follow.ts";
   import handleLiveError from "#lib/utils/handleLiveError.ts";
 
@@ -24,6 +26,7 @@
   let alerts = $derived(await activeAlerts);
   const outdated = getOutdatedClusters();
   let outdatedIds = $derived(await outdated);
+  let editable = $derived(canEdit(await getUser()));
   onMount(() => {
     let unmounted = false;
     (async () => {
@@ -42,7 +45,9 @@
 </script>
 
 <div class="flex flex-col gap-4">
-  <ActionRow bind:group />
+  {#if editable}
+    <ActionRow bind:group />
+  {/if}
 
   <div class="flex flex-col gap-4">
     <svelte:boundary>
@@ -56,19 +61,23 @@
           <div
             class="sticky top-0 z-10 flex w-full items-center justify-between rounded-xl border border-surface-200-800 preset-filled-surface-100-900 px-4 py-2 shadow-lg"
           >
-            <input
-              type="checkbox"
-              class="checkbox"
-              value={cluster.id}
-              aria-label={`select-cluster-${cluster.id}`}
-              bind:group
-            />
+            {#if editable}
+              <input
+                type="checkbox"
+                class="checkbox"
+                value={cluster.id}
+                aria-label={`select-cluster-${cluster.id}`}
+                bind:group
+              />
+            {/if}
             <CollapsibleTrigger
               {cluster}
               alerts={alerts.filter(({ clusterId }) => clusterId === cluster.id)}
               outdated={outdatedIds.includes(cluster.id)}
             />
-            <ClusterActions id={cluster.id} status={cluster.status} />
+            {#if editable}
+              <ClusterActions id={cluster.id} status={cluster.status} />
+            {/if}
           </div>
 
           <CollapsibleContent {cluster} {open} />
@@ -77,10 +86,12 @@
         <div class="flex flex-col items-center self-center">
           <EyeOffIcon class="size-elem-5xl text-primary-600-400" />
           <p class="text-lg font-bold">No clusters</p>
-          <a href="/layout" class="btn preset-filled-primary-500 btn-sm">
-            <span>Setup</span>
-            <SquareArrowUpRightExitIcon />
-          </a>
+          {#if editable}
+            <a href="/layout" class="btn preset-filled-primary-500 btn-sm">
+              <span>Setup</span>
+              <SquareArrowUpRightExitIcon />
+            </a>
+          {/if}
         </div>
       {/each}
 

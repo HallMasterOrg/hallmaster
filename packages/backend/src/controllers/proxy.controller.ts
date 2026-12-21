@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 
-import authMiddlewares from "#middlewares/auth.middlware";
+import authMiddlewares, { adminOnly } from "#middlewares/auth.middlware";
 import validator from "#middlewares/validator.middleware";
 import { ApiErrorSchema } from "#schemas/error.schema";
 import { ProxySchema, ProxySettingsSchema, ProxyStatsSchema } from "#schemas/proxy.schema";
@@ -63,6 +63,7 @@ const proxyController = new Hono()
         },
       },
     }),
+    ...adminOnly,
     validator("json", ProxySettingsSchema),
     async (c) => {
       const proxy = await ProxyService.update(c.req.valid("json"));
@@ -89,6 +90,7 @@ const proxyController = new Hono()
         },
       },
     }),
+    ...adminOnly,
     async (c) => {
       const proxy = await ProxyService.upgrade();
 

@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 import { streamSSE } from "hono/streaming";
 
-import authMiddlewares, { type AuthEnv } from "#middlewares/auth.middlware";
+import authMiddlewares, { adminOnly, type AuthEnv } from "#middlewares/auth.middlware";
 import validator from "#middlewares/validator.middleware";
 import {
   ClusterActionParamSchema,
@@ -98,6 +98,7 @@ const clusterController = new Hono<AuthEnv>()
         },
       },
     }),
+    ...adminOnly,
     validator("json", UpdateClustersSchema),
     async (c) => {
       const layout = c.req.valid("json");
@@ -144,6 +145,7 @@ const clusterController = new Hono<AuthEnv>()
         },
       },
     }),
+    ...adminOnly,
     async (c) => {
       const clusters = await DeploymentService.redeploy(c.get("user"));
 
@@ -269,6 +271,7 @@ const clusterController = new Hono<AuthEnv>()
         },
       },
     }),
+    ...adminOnly,
     validator("param", ClusterActionParamSchema),
     async (c) => {
       const param = c.req.valid("param");
@@ -340,6 +343,7 @@ const clusterController = new Hono<AuthEnv>()
         },
       },
     }),
+    ...adminOnly,
     validator("param", ClusterIdParamSchema),
     async (c) => {
       const param = c.req.valid("param");
@@ -589,6 +593,7 @@ const clusterController = new Hono<AuthEnv>()
         },
       },
     }),
+    ...adminOnly,
     validator("param", ClusterIdActionParamSchema),
     async (c) => {
       const param = c.req.valid("param");

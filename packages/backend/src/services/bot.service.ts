@@ -6,6 +6,8 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from "#exceptions/http-exceptions";
+import { canManage } from "#lib/roles";
+import type { UserRole } from "#prisma/client";
 import BotRepository from "#repositories/bot.repository";
 import ContainerImageRepository from "#repositories/container-image.repository";
 import EnvironmentVariableRepository from "#repositories/environment-variable.repository";
@@ -16,7 +18,7 @@ import type {
   WebhookStatus,
   WebhookToken,
 } from "#schemas/bot.schema";
-import type { Environment } from "#schemas/environment.schema";
+import type { Environment, EnvironmentView } from "#schemas/environment.schema";
 
 import ClusterOperationService from "./cluster-operation.service";
 import ClusterService from "./cluster.service";
@@ -107,11 +109,14 @@ export default class BotService {
     return DiscordService.getBotProfile(bot.token);
   }
 
-  public static async getEnvironment(): Promise<Environment> {
+  public static async getEnvironment(role: UserRole): Promise<EnvironmentView> {
     const bot = await BotRepository.findFirstId();
     if (bot === null) throw new NotFoundException({ message: "Bot not found" });
 
-    return { variables: await EnvironmentVariableRepository.findMany() };
+    const variables = await EnvironmentVariableRepository.findMany();
+    if (canManage(role)) return { variables };
+
+    return { variables: variables.map(({ key }) => ({ key, value: null })) };
   }
 
   public static async updateEnvironment({ variables }: Environment): Promise<Environment> {

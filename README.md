@@ -8,7 +8,7 @@ HallMaster is an open-source platform designed to centralize the orchestration a
 
 ## What it does today
 
-- Logs you in with Discord. The first Discord account to log in to a new instance becomes its owner, who can then give other Discord accounts admin access, remove them, or hand the instance over to one of them.
+- Logs you in with Discord. The first Discord account to log in to a new instance becomes its owner, who can then add other Discord accounts as admins or viewers, switch them between the two, remove them, or hand the instance over to an admin (see [Roles](#roles)).
 - Registers one Discord bot (its token is checked against Discord) and the container image of your bot.
 - Splits the bot's shards into clusters from the dashboard. Each cluster runs as a Docker container that receives `DISCORD_BOT_TOKEN`, `TOTAL_SHARDS` and `SHARD_ID_LIST`, so your bot knows which shards to handle.
 - Starts, stops and restarts one cluster or several at once. An action is refused while another one runs on the same cluster or while the layout changes.
@@ -26,7 +26,7 @@ HallMaster is an open-source platform designed to centralize the orchestration a
 
 ## What it does not do
 
-- It manages a single bot per instance, and every admin can do everything except manage the admins.
+- It manages a single bot per instance. There are three roles (owner, admin, viewer) and no finer permissions, such as per cluster or per page.
 - It only runs containers on the machine where the backend runs (through the local Docker socket). There is no multi-machine setup yet.
 - It does not build your bot: push its image to a registry first, then give HallMaster the image URL.
 - It does not scale or reshard on its own: you change the cluster layout by hand.
@@ -35,6 +35,14 @@ HallMaster is an open-source platform designed to centralize the orchestration a
 - The Discord API proxy only limits the bots that read `DISCORD_API_URL` (see [Discord API proxy](#discord-api-proxy)). A bot that ignores it keeps calling Discord directly, outside the shared limits.
 - There is no alert yet when the proxy goes down. Its containers restart on their own, and the Proxy page shows its state.
 - When the proxy is updated, the new version starts with empty buckets and an empty count of invalid requests: the rate limit state is not handed over.
+
+## Roles
+
+- **Owner**: everything an admin can do, plus managing the members and handing the instance over to an admin. An instance always has exactly one owner.
+- **Admin**: manages the bot: the token, the image, the environment variables, the cluster layout, the cluster actions, the redeploys and the alerts webhook.
+- **Viewer**: looks at everything (the clusters with their logs and stats, the layout, the settings, the alerts and the team) but changes nothing. A viewer sees the names of the environment variables, never their values, nor the text of the healthcheck command (only whether a custom command, the image's HEALTHCHECK or none is used), and never the bot token. The API answers their changes with a 403.
+
+The **Sync** button of the Team page adds the members of the bot's team from the Discord Developer Portal. Admins and developers become admins, read-only members (`read_only`) become viewers, and members who can already log in keep their role.
 
 ## Features
 

@@ -1,22 +1,27 @@
 <script lang="ts">
-  import { AddUserSchema } from "@hallmaster/backend/schemas";
+  import { AddUserSchema, type MemberRole } from "@hallmaster/backend/schemas";
   import { FingerprintPatternIcon, UserPlusIcon } from "@lucide/svelte";
 
   import LabeledInput from "#lib/components/LabeledInput.svelte";
-  import { addAdmin } from "#lib/remotes/users.remote.ts";
+  import { addMember } from "#lib/remotes/users.remote.ts";
   import toaster from "#lib/utils/toaster.ts";
   import toastError from "#lib/utils/toastError.ts";
 
-  let issues = $derived(addAdmin.fields.id.issues());
+  import RoleControl from "./RoleControl.svelte";
+
+  let role = $state<MemberRole>("ADMIN");
+  let issues = $derived(addMember.fields.id.issues());
 </script>
 
 <form
-  {...addAdmin.preflight(AddUserSchema).enhance(async ({ submit, element }) => {
+  {...addMember.preflight(AddUserSchema).enhance(async ({ submit, element }) => {
     try {
       if (!(await submit())) return;
 
+      const added = addMember.result?.role === "VIEWER" ? "Viewer" : "Admin";
       element.reset();
-      toaster.success({ title: "Admin added, they can now log in with Discord" });
+      role = "ADMIN";
+      toaster.success({ title: `${added} added, they can now log in with Discord` });
     } catch (error) {
       toaster.error(toastError(error));
     }
@@ -32,14 +37,25 @@
         inputmode="numeric"
         autocomplete="off"
         required
-        {...addAdmin.fields.id.as("text")}
+        {...addMember.fields.id.as("text")}
         {issues}
       />
     </div>
 
-    <button class="btn preset-filled-primary-500 px-3 py-1.5 text-sm" disabled={!!addAdmin.pending}>
+    <div class="shrink-0 pb-1">
+      <RoleControl
+        bind:value={role}
+        label="Role"
+        name={addMember.fields.role.as("radio", role).name}
+      />
+    </div>
+
+    <button
+      class="btn preset-filled-primary-500 px-3 py-1.5 text-sm"
+      disabled={!!addMember.pending}
+    >
       <UserPlusIcon />
-      Add admin
+      Add member
     </button>
   </div>
 

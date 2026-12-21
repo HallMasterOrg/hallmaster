@@ -18,9 +18,9 @@
   import toaster from "#lib/utils/toaster.ts";
   import toastError from "#lib/utils/toastError.ts";
 
-  type Props = { webhook: AlertWebhook & { webhookId: string } };
+  type Props = { webhook: AlertWebhook & { webhookId: string }; editable: boolean };
 
-  let { webhook }: Props = $props();
+  let { webhook, editable }: Props = $props();
 
   let testing = $state(false);
 
@@ -67,15 +67,17 @@
     {/if}
   </div>
 
-  <button type="button" class="btn preset-tonal btn-sm" disabled={testing} onclick={test}>
-    <SendIcon />
-    Send a test
-  </button>
-  <ConfirmButton
-    aria-label="Remove the webhook"
-    title="Remove"
-    icon={{ icon: TrashIcon }}
-    class="btn-icon-sm hover:text-error-500"
-    onclick={remove}
-  />
+  {#if editable}
+    <button type="button" class="btn preset-tonal btn-sm" disabled={testing} onclick={test}>
+      <SendIcon />
+      Send a test
+    </button>
+    <ConfirmButton
+      aria-label="Remove the webhook"
+      title="Remove"
+      icon={{ icon: TrashIcon }}
+      class="btn-icon-sm hover:text-error-500"
+      onclick={remove}
+    />
+  {/if}
 </div>

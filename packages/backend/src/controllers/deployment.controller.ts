@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 
-import authMiddlewares, { type AuthEnv } from "#middlewares/auth.middlware";
+import authMiddlewares, { adminOnly, type AuthEnv } from "#middlewares/auth.middlware";
 import validator from "#middlewares/validator.middleware";
 import {
   DeploymentRecordSchema,
@@ -74,6 +74,7 @@ const deploymentController = new Hono<AuthEnv>()
       description: "Update the deployment settings",
       responses: { 200: settingsResponse, 404: containerImageNotFound },
     }),
+    ...adminOnly,
     validator("json", DeploymentSettingsSchema),
     async (c) => {
       const settings = await DeploymentService.updateSettings(c.req.valid("json"));
@@ -157,6 +158,7 @@ const deploymentController = new Hono<AuthEnv>()
         },
       },
     }),
+    ...adminOnly,
     validator("param", DeploymentIdSchema),
     async (c) => {
       const deployment = await DeploymentService.rollBack(c.req.valid("param").id, c.get("user"));

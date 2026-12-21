@@ -11,6 +11,7 @@ datasource db {
 enum UserRole {
   OWNER
   ADMIN
+  VIEWER
 }
 
 model User {

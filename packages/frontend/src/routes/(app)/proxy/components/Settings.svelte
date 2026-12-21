@@ -11,7 +11,9 @@
   import { Switch } from "@skeletonlabs/skeleton-svelte";
 
   import ConfirmButton from "#lib/components/ConfirmButton.svelte";
+  import { getUser } from "#lib/remotes/auth.remote.ts";
   import { getProxy, updateProxy, upgradeProxy } from "#lib/remotes/proxy.remote.ts";
+  import canEdit from "#lib/utils/canEdit.ts";
   import formatDuration from "#lib/utils/formatDuration.ts";
   import toaster from "#lib/utils/toaster.ts";
   import toastError from "#lib/utils/toastError.ts";
@@ -19,6 +21,7 @@
   import RedeployClusters from "../../settings/components/RedeployClusters.svelte";
 
   const proxy = getProxy();
+  const editable = canEdit(await getUser());
 
   let current = $derived(await proxy);
   let savedLimit = $derived(current.globalLimit);
@@ -70,7 +73,7 @@
 <div class="flex flex-wrap items-center justify-between gap-3">
   <Switch
     checked={current.enabled}
-    disabled={busy}
+    disabled={!editable || busy}
     onCheckedChange={({ checked }) => save(checked, current.globalLimit)}
   >
     <Switch.Control>
@@ -116,16 +119,19 @@
       min="1"
       max="100000"
       required
+      readonly={!editable}
       bind:value={limit}
     />
     <span class="text-xs whitespace-nowrap text-surface-700-300">requests / second</span>
-    <button
-      class="btn btn-sm hover:preset-tonal"
-      aria-label="Save the global limit"
-      disabled={busy || limit === current.globalLimit}
-    >
-      Save
-    </button>
+    {#if editable}
+      <button
+        class="btn btn-sm hover:preset-tonal"
+        aria-label="Save the global limit"
+        disabled={busy || limit === current.globalLimit}
+      >
+        Save
+      </button>
+    {/if}
   </div>
   <p class="text-xs text-surface-700-300">
     Discord allows 50 unless it raised the limit of the bot. Changed live, without a restart.
@@ -139,7 +145,7 @@
       : "s"} deployed through the proxy
   </p>
 
-  {#if current.state !== "MISSING"}
+  {#if editable && current.state !== "MISSING"}
     <ConfirmButton
       label="Update the proxy"
       icon={{ icon: RefreshCwIcon }}
@@ -153,6 +159,6 @@
 
 {#if behind > 0}
   <svelte:boundary>
-    <RedeployClusters />
+    <RedeployClusters {editable} />
   </svelte:boundary>
 {/if}

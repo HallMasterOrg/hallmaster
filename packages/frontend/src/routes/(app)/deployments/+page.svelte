@@ -14,12 +14,14 @@
   import BoundaryFailed from "#lib/components/BoundaryFailed.svelte";
   import ConfirmButton from "#lib/components/ConfirmButton.svelte";
   import Section from "#lib/components/Section.svelte";
+  import { getUser } from "#lib/remotes/auth.remote.ts";
   import {
     getDeployments,
     getDeploymentSettings,
     rollBack,
     updateDeploymentSettings,
   } from "#lib/remotes/deployments.remote.ts";
+  import canEdit from "#lib/utils/canEdit.ts";
   import formatDuration from "#lib/utils/formatDuration.ts";
   import toaster from "#lib/utils/toaster.ts";
   import toastError from "#lib/utils/toastError.ts";
@@ -31,6 +33,7 @@
 
   const deployments = $derived(getDeployments({ page, limit: PER_PAGE }));
   const settings = getDeploymentSettings();
+  const editable = canEdit(await getUser());
 
   const statuses = {
     RUNNING: { label: "deploying", icon: LoaderCircleIcon, preset: "preset-filled-warning-500" },
@@ -115,7 +118,7 @@
       {/if}
     </time>
 
-    {#if deployment.rollbackable}
+    {#if deployment.rollbackable && editable}
       <ConfirmButton
         label="Roll back"
         icon={{ icon: Undo2Icon }}
@@ -143,7 +146,7 @@
     <Switch
       checked={(await settings).autoRollback}
       onCheckedChange={({ checked }) => toggleAutoRollback(checked)}
-      disabled={!!updateDeploymentSettings.pending}
+      disabled={!editable || !!updateDeploymentSettings.pending}
     >
       <Switch.Control>
         <Switch.Thumb />

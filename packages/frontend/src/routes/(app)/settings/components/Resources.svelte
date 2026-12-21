@@ -8,6 +8,10 @@
   import toaster from "#lib/utils/toaster.ts";
   import toastError from "#lib/utils/toastError.ts";
 
+  type Props = { editable: boolean };
+
+  let { editable }: Props = $props();
+
   const resources = getResources();
   const { fields } = updateResources;
 
@@ -61,7 +65,7 @@
       title={`Highest use of a cluster (cluster ${clusterId}) over the last ${days} days`}
     >
       Peak {format(peak)}{value !== undefined && value < peak ? ", it won't fit" : ""}
-      {#if value !== suggested}
+      {#if editable && value !== suggested}
         ·
         <button type="button" class="anchor" onclick={use}>use {format(suggested)}</button>
       {/if}
@@ -92,7 +96,7 @@
   class="flex flex-col gap-3"
   aria-label="Resources"
 >
-  <div class="grid gap-x-2 gap-y-3 sm:grid-cols-2">
+  <fieldset class="grid gap-x-2 gap-y-3 sm:grid-cols-2" disabled={!editable}>
     <div class="flex flex-col gap-1">
       <LabeledInput
         label="Memory limit"
@@ -122,7 +126,7 @@
         fields.cpuLimit.set(saved.suggestions.cpu?.suggested),
       )}
     </div>
-  </div>
+  </fieldset>
 
   {#if saved.unsynced.length > 0}
     <p class="flex items-start gap-1.5 text-xs text-warning-600-400" role="alert" transition:slide>
@@ -132,18 +136,20 @@
         {saved.unsynced.length === 1 ? "doesn't" : "don't"} have these limits yet{reason
           ? ` (${reason})`
           : ""}.
-        <button
-          type="button"
-          class="anchor"
-          onclick={(event) => applyAgain(event.currentTarget.form)}
-        >
-          Apply again
-        </button>
+        {#if editable}
+          <button
+            type="button"
+            class="anchor"
+            onclick={(event) => applyAgain(event.currentTarget.form)}
+          >
+            Apply again
+          </button>
+        {/if}
       </span>
     </p>
   {/if}
 
-  {#if changed}
+  {#if editable && changed}
     <footer class="flex justify-end gap-2" transition:fade={{ duration: 150 }}>
       <button type="button" class="btn btn-sm hover:underline" onclick={() => load(saved)}>
         Reset

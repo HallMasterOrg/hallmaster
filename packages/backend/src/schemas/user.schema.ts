@@ -6,10 +6,16 @@ export const UserIdSchema = z
   .meta({ description: "Discord ID of the user" });
 export type UserId = z.infer<typeof UserIdSchema>;
 
-export const UserRoleSchema = z.enum(["OWNER", "ADMIN"]).meta({
-  description: "The owner manages the admins, both manage the bot",
+export const UserRoleSchema = z.enum(["OWNER", "ADMIN", "VIEWER"]).meta({
+  description:
+    "The owner manages the members, the owner and the admins manage the bot, the viewers only look",
 });
 export type UserRole = z.infer<typeof UserRoleSchema>;
+
+export const MemberRoleSchema = UserRoleSchema.exclude(["OWNER"]).meta({
+  description: "Role given to a member who is not the owner",
+});
+export type MemberRole = z.infer<typeof MemberRoleSchema>;
 
 export const UserSchema = z.object({
   id: UserIdSchema,
@@ -26,7 +32,13 @@ export const UsersSchema = z.array(UserSchema).meta({
 });
 export type Users = z.infer<typeof UsersSchema>;
 
-export const AddUserSchema = z.object({ id: UserIdSchema });
+export const AddUserSchema = z.object({
+  id: UserIdSchema,
+  role: MemberRoleSchema.default("ADMIN"),
+});
 export type AddUser = z.infer<typeof AddUserSchema>;
+
+export const UpdateUserRoleSchema = z.object({ role: MemberRoleSchema });
+export type UpdateUserRole = z.infer<typeof UpdateUserRoleSchema>;
 
 export const UserIdParamSchema = z.object({ id: UserIdSchema });

@@ -13,6 +13,7 @@ import {
   RECOMMENDED_SHARDS,
   REGISTRY,
   STRANGER,
+  VIEWER,
   WEBHOOK_URL,
   TEAMMATE,
 } from "../setup/fixtures";
@@ -80,6 +81,15 @@ async function recommendShards(shards: number) {
 }
 
 const titles = async () => (await webhookMessages()).map(({ embeds }) => embeds[0].title);
+
+// The memory widgets show "(0 Bytes)" until the first sample arrives.
+const memorySample = /\(\d+(\.\d+)? (KB|MB|GB)\)/;
+
+const memberRole = (page: Page, user: { username: string }) =>
+  adminRow(page, user).getByRole("radio", { checked: true }).getAttribute("value");
+
+const chooseRole = (page: Page, group: string, role: "Admin" | "Viewer") =>
+  page.getByRole("radiogroup", { name: group, exact: true }).getByText(role).click();
 
 function docker(...args: string[]) {
   return execFileSync("docker", args).toString().trim();
@@ -466,9 +476,6 @@ describe("status page", () => {
 });
 
 describe("monitoring", () => {
-  // The memory widgets show "(0 Bytes)" until the first sample arrives.
-  const memorySample = /\(\d+(\.\d+)? (KB|MB|GB)\)/;
-
   it("streams the logs and stats of a cluster", async () => {
     await page.goto("/clusters");
     await clusterRow(page, 0)
@@ -804,6 +811,156 @@ describe("expired session", () => {
   });
 });
 
+describe("viewers", () => {
+  let viewer: Page;
+
+  afterAll(async () => {
+    await viewer.context().close();
+  });
+
+  it("gives a Discord account read-only access", async () => {
+    await page.goto("/team");
+    await page.getByLabel("Discord user ID").fill(VIEWER.id);
+    await chooseRole(page, "Role", "Viewer");
+    await page.getByRole("button", { name: "Add member" }).click();
+
+    await visible(page.getByText("Viewer added, they can now log in with Discord"));
+    await expect.poll(() => memberRole(page, VIEWER)).toBe("VIEWER");
+  });
+
+  it("lets the viewer look at the clusters, logs and stats without any action", async () => {
+    viewer = await newPage(browser);
+    await useDiscordAccount(viewer, VIEWER);
+    await viewer.goto("/login");
+    await discordLogin(viewer).click();
+    await viewer.waitForURL("**/clusters");
+
+    await visible(viewer.getByText("Read only"));
+    await viewer.getByRole("button", { name: /running 00$/ }).click();
+    await visible(viewer.getByText("start worker process").first());
+    await visible(viewer.getByText(memorySample));
+    expect(await viewer.getByLabel(/^select-cluster-/).count()).toBe(0);
+    expect(await viewer.getByRole("button", { name: /^(start|stop|restart)/i }).count()).toBe(0);
+
+    await viewer.goto("/stats");
+    await visible(viewer.getByText(memorySample));
+
+    await viewer.goto("/layout");
+    await visible(viewer.getByText("Cluster 01"));
+    for (const name of [
+      "Save changes",
+      "Add a cluster",
+      "Add a shard",
+      "Remove the cluster",
+      /^Use \d+ shards$/,
+    ]) {
+      expect(await viewer.getByRole("button", { name }).count()).toBe(0);
+    }
+
+    await viewer.goto("/deployments");
+    const history = viewer.getByRole("region", { name: "History" }).getByRole("listitem");
+    await visible(history.first().getByText("live", { exact: true }));
+    expect(await viewer.getByRole("button", { name: "Roll back" }).count()).toBe(0);
+    await expect
+      .poll(() => viewer.getByLabel("Roll back automatically when a deploy fails").isDisabled())
+      .toBe(true);
+
+    await viewer.goto("/proxy");
+    await visible(viewer.getByText("Global limit, shared by every cluster"));
+    for (const name of ["Save the global limit", "Update the proxy"]) {
+      expect(await viewer.getByRole("button", { name }).count()).toBe(0);
+    }
+    await expect
+      .poll(() => viewer.getByLabel("Send the clusters through the proxy").isDisabled())
+      .toBe(true);
+
+    await viewer.goto("/settings");
+    await visible(viewer.getByLabel("Container image url"));
+    for (const name of [
+      "Redeploy clusters",
+      "Save the image",
+      "Add variable",
+      "Regenerate",
+      "Save the limits",
+      "Save the healthcheck",
+      "Save the status page",
+    ]) {
+      expect(await viewer.getByRole("button", { name }).count()).toBe(0);
+    }
+    const healthcheck = viewer.getByRole("form", { name: "Healthcheck" });
+    await visible(healthcheck.getByText("Custom command"));
+    await visible(healthcheck.getByText("Only admins can see the command"));
+    expect(await viewer.getByLabel("Healthcheck command").count()).toBe(0);
+    expect(await viewer.getByText("test -f /etc/nginx/nginx.conf").count()).toBe(0);
+    expect(await viewer.getByLabel("Bot token").count()).toBe(0);
+
+    await viewer.goto("/alerts/notifications");
+    await visible(viewer.getByText("Who gets pinged with each alert"));
+    for (const name of ["Save", "Send a test", "Remove the webhook"]) {
+      expect(await viewer.getByRole("button", { name }).count()).toBe(0);
+    }
+
+    await viewer.goto("/team");
+    await visible(viewer.getByText("Only the owner can manage members"));
+  });
+
+  async function viewerFetch(path: string, method = "GET") {
+    const cookies = await viewer.context().cookies();
+    const token = cookies.find(({ name }) => name === "token")?.value;
+
+    return fetch(`${inject("apiURL")}/api${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  }
+
+  it("shows the viewer the names of the variables but never their values", async () => {
+    await page.goto("/settings");
+    await page.getByRole("button", { name: "Add variable" }).click();
+    await page.getByLabel("Name").last().fill("API_KEY");
+    await page.getByLabel("Value of API_KEY").fill("kept-from-viewers");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await visible(page.getByText("Environment saved"));
+
+    await viewer.goto("/settings");
+    await visible(viewer.getByRole("list", { name: "Environment variables" }).getByText("API_KEY"));
+    await visible(viewer.getByText("Only admins can see the values"));
+    expect(await viewer.getByLabel("Value of API_KEY").count()).toBe(0);
+    expect(await viewer.getByRole("button", { name: "Show values" }).count()).toBe(0);
+
+    const response = await viewerFetch("/bot/environment");
+    expect(await response.json()).toEqual({ variables: [{ key: "API_KEY", value: null }] });
+  });
+
+  it("refuses a change the viewer sends straight to the backend", async () => {
+    const response = await viewerFetch("/clusters/1/stop", "POST");
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ message: "Viewers can't make changes" });
+  });
+
+  it("shows the actions once the owner makes the viewer an admin", async () => {
+    await page.goto("/team");
+    await chooseRole(page, `Role of ${VIEWER.global_name}`, "Admin");
+    await visible(page.getByText(`${VIEWER.global_name} is now an admin`));
+
+    await viewer.goto("/clusters");
+    await visible(viewer.getByRole("button", { name: "stop cluster 01" }));
+    expect(await viewer.getByText("Read only").count()).toBe(0);
+  });
+
+  it("shows the backend's reason when a change comes from a page opened before the switch", async () => {
+    await chooseRole(page, `Role of ${VIEWER.global_name}`, "Viewer");
+    await visible(page.getByText(`${VIEWER.global_name} is now a viewer`));
+
+    await viewer.getByRole("button", { name: "stop cluster 01" }).click();
+    await visible(viewer.getByText("Viewers can't make changes"));
+
+    await viewer.reload();
+    await visible(viewer.getByRole("button", { name: /running 01$/ }));
+  });
+});
+
 describe("admins", () => {
   let stranger: Page;
 
@@ -814,25 +971,26 @@ describe("admins", () => {
   it("gives another Discord account access", async () => {
     await page.goto("/team");
     await page.getByLabel("Discord user ID").fill(STRANGER.id);
-    await page.getByRole("button", { name: "Add admin" }).click();
+    await page.getByRole("button", { name: "Add member" }).click();
 
-    await visible(adminRow(page, STRANGER).getByText("Admin", { exact: true }));
+    await visible(adminRow(page, STRANGER));
+    await expect.poll(() => memberRole(page, STRANGER)).toBe("ADMIN");
   });
 
   it("shows the backend's reason when the account is already an admin", async () => {
     await page.getByLabel("Discord user ID").fill(STRANGER.id);
-    await page.getByRole("button", { name: "Add admin" }).click();
+    await page.getByRole("button", { name: "Add member" }).click();
 
     await visible(page.getByText("This Discord account can already log in"));
   });
 
-  it("adds the admins and developers of the bot's Discord team", async () => {
+  it("adds the bot's Discord team, the read-only members as viewers", async () => {
     await page.getByRole("button", { name: "Sync", exact: true }).click();
 
-    await visible(page.getByText("1 member of the Discord team added"));
-    await visible(adminRow(page, TEAMMATE).getByText("Admin", { exact: true }));
-    await visible(adminRow(page, STRANGER));
-    expect(await adminRow(page, READ_ONLY_TEAMMATE).count()).toBe(0);
+    await visible(page.getByText("2 members of the Discord team added"));
+    await expect.poll(() => memberRole(page, TEAMMATE)).toBe("ADMIN");
+    await expect.poll(() => memberRole(page, READ_ONLY_TEAMMATE)).toBe("VIEWER");
+    await expect.poll(() => memberRole(page, STRANGER)).toBe("ADMIN");
   });
 
   it("lets the new admin log in without managing the admins", async () => {
