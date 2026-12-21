@@ -10,6 +10,7 @@ import AlertService from "#services/alert.service";
 import ClusterOperationService from "#services/cluster-operation.service";
 import ClusterService from "#services/cluster.service";
 import DockerService from "#services/docker.service";
+import ProxyService from "#services/proxy.service";
 
 vi.mock("#lib/env", () => ({
   default: { CLUSTER_READY_DELAY_SECONDS: 10, CLUSTER_READY_TIMEOUT_SECONDS: 300 },
@@ -81,6 +82,12 @@ vi.mock("#services/docker.service", () => ({
   },
 }));
 
+vi.mock("#services/proxy.service", () => ({
+  PROXIED_LABEL: "dev.hallmaster.proxied",
+  PROXY_VARIABLE: "DISCORD_API_URL",
+  default: { routing: vi.fn() },
+}));
+
 const containerImage = {
   serverName: "docker.io",
   image: "library/alpine",
@@ -141,6 +148,7 @@ function givenClusters(clusters: ObservedCluster[]) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(ProxyService.routing).mockResolvedValue(null);
   vi.mocked(AlertService.deployed).mockResolvedValue(undefined);
   vi.mocked(AlertService.deploymentFailed).mockResolvedValue(undefined);
 });
@@ -472,6 +480,33 @@ describe("cluster layout update", () => {
     }
   });
 
+  it("sends the clusters through the proxy when it is on", async () => {
+    vi.mocked(ProxyService.routing).mockResolvedValue({
+      url: "http://hallmaster-proxy:8080/api",
+      network: "hallmaster-proxy",
+    });
+
+    await ClusterService.updateAll([{ shardIds: [0] }]);
+
+    expect(DockerService.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        Env: expect.arrayContaining(["DISCORD_API_URL=http://hallmaster-proxy:8080/api"]),
+        Labels: expect.objectContaining({ "dev.hallmaster.proxied": "true" }),
+        HostConfig: { NetworkMode: "hallmaster-proxy" },
+      }),
+      "bot-0",
+    );
+  });
+
+  it("leaves the clusters on the default network when the proxy is off", async () => {
+    await ClusterService.updateAll([{ shardIds: [0] }]);
+
+    const [[body]] = vi.mocked(DockerService.create).mock.calls;
+    expect(body.HostConfig).not.toHaveProperty("NetworkMode");
+    expect(body.Labels).not.toHaveProperty("dev.hallmaster.proxied");
+    expect(body.Env).not.toContainEqual(expect.stringMatching(/^DISCORD_API_URL=/));
+  });
+
   it("refuses a layout when no bot is registered", async () => {
     vi.mocked(BotRepository.findFirstIdTokenAndTotalShards).mockResolvedValue(null);
 
@@ -614,6 +649,53 @@ describe("cluster layout update", () => {
     finish();
     await action;
     expect(DockerService.stopContainer).not.toHaveBeenCalled();
+  });
+});
+
+describe("outdated clusters", () => {
+  beforeEach(() => {
+    vi.mocked(BotRepository.findFirstIdAndToken).mockResolvedValue({ id: "bot", token: "token" });
+    vi.mocked(ContainerImageRepository.findFirst).mockResolvedValue(containerImage);
+    vi.mocked(EnvironmentVariableRepository.findMany).mockResolvedValue([]);
+    vi.mocked(DockerService.create).mockResolvedValue({ Id: "container-0", Warnings: [] });
+    vi.mocked(BotRepository.findFirstIdTokenAndTotalShards).mockResolvedValue({
+      id: "bot",
+      token: "token",
+      totalShards: 1,
+    });
+    vi.mocked(BotRepository.updateTotalShards).mockResolvedValue({ id: "bot", totalShards: 1 });
+    vi.mocked(ClusterRepository.findMany).mockResolvedValue([]);
+    vi.mocked(ClusterRepository.findManyIdAndContainerId).mockResolvedValue([]);
+  });
+
+  async function deployedLabels() {
+    givenClusters([]);
+    await ClusterService.updateAll([{ shardIds: [0] }]);
+    const [[{ Labels }]] = vi.mocked(DockerService.create).mock.calls;
+    givenClusters([{ id: 0, desiredStatus: "RUNNING", containerState: "running" }]);
+    vi.mocked(DockerService.containerLabels).mockResolvedValue(new Map([["container-0", Labels!]]));
+  }
+
+  it("keeps the clusters deployed before the proxy existed up to date", async () => {
+    const deployment = createHash("sha256")
+      .update(JSON.stringify(["token", "docker.io/library/alpine:latest", []]))
+      .digest("hex");
+    givenClusters([{ id: 0, desiredStatus: "RUNNING", containerState: "running" }]);
+    vi.mocked(DockerService.containerLabels).mockResolvedValue(
+      new Map([["container-0", { "dev.hallmaster.deployment": deployment }]]),
+    );
+
+    await expect(ClusterService.getOutdated()).resolves.toEqual([]);
+  });
+
+  it("marks the clusters outdated when the proxy is turned on", async () => {
+    await deployedLabels();
+    vi.mocked(ProxyService.routing).mockResolvedValue({
+      url: "http://hallmaster-proxy:8080/api",
+      network: "hallmaster-proxy",
+    });
+
+    await expect(ClusterService.getOutdated()).resolves.toEqual([0]);
   });
 });
 

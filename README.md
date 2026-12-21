@@ -22,6 +22,7 @@ HallMaster is an open-source platform designed to centralize the orchestration a
 - Keeps the history of the last 100 deployments, and rolls back to the tag of an earlier one by hand or automatically (see [History and rollback](#history-and-rollback)).
 - Lets you set the healthcheck of the clusters and how long a deployment waits for them from the settings, without rebuilding the image.
 - Publishes an optional status page at `/status` for the users of your bot: whether each cluster is online, the uptime of the last 90 days, the recent incidents and the state of the Discord Gateway and API. It shows no container, image, log or alert message. Turn it on in the settings.
+- Runs an optional proxy in front of the Discord API, so every cluster shares the rate limits of the bot instead of each one hitting them on its own (see [Discord API proxy](#discord-api-proxy)).
 
 ## What it does not do
 
@@ -31,6 +32,9 @@ HallMaster is an open-source platform designed to centralize the orchestration a
 - It does not scale or reshard on its own: you change the cluster layout by hand.
 - Changing the bot token, the image, the environment variables or the healthcheck command in the settings does not restart the running clusters. Redeploy them from the settings to apply the new values. Memory and CPU limits are the exception: they apply to the running clusters right away, and a memory limit under what a running cluster uses is refused.
 - Deployments are not free of downtime: each cluster is stopped while its new container starts and connects its shards. The other clusters keep running.
+- The Discord API proxy only limits the bots that read `DISCORD_API_URL` (see [Discord API proxy](#discord-api-proxy)). A bot that ignores it keeps calling Discord directly, outside the shared limits.
+- There is no alert yet when the proxy goes down. Its containers restart on their own, and the Proxy page shows its state.
+- When the proxy is updated, the new version starts with empty buckets and an empty count of invalid requests: the rate limit state is not handed over.
 
 ## Features
 
@@ -52,6 +56,7 @@ HallMaster is organized as a monorepo with the following packages:
 | `packages/backend` | REST API, orchestration engine, Docker management | Hono, Prisma, Zod |
 | `packages/e2e` | End-to-end tests of the dashboard | Vitest, Playwright |
 | `packages/frontend` | Web dashboard | SvelteKit, Skeleton UI |
+| `packages/proxy` | Rate limiting proxy in front of the Discord API, run by the backend | Go |
 
 The frontend reuses the backend Zod schemas (`@hallmaster/backend/schemas`) to validate its forms and type the API responses.
 
@@ -145,6 +150,8 @@ The dashboard listens on `4411`, the backend on `3000` and PostgreSQL on `127.0.
 
 The status page is served by the dashboard at `<ORIGIN>/status`, so sharing its link also shares the URL of your dashboard. If a reverse proxy restricts who can reach the dashboard, let `/status` and `/_app/*` through to keep the page public. While the page is on, the backend reads `https://discordstatus.com/api/v2/summary.json` to show the state of Discord, so it needs outbound access to it. Without it, the page leaves that section out.
 
+The [Discord API proxy](#discord-api-proxy) runs the public `ghcr.io/hallmasterorg/hallmaster-proxy` image by default. On a host that cannot reach ghcr.io, build it from `packages/proxy` (`docker build -t hallmaster-proxy packages/proxy`) and set `PROXY_IMAGE=hallmaster-proxy` in `secrets/backend/.env.production`.
+
 ## Deployments
 
 HallMaster never restarts every cluster at once. Saving a layout starts the clusters one by one, and a redeploy (from the settings or from your CI) replaces them one by one: it stops a cluster, starts its new container, waits until it is ready, then moves on to the next one. Each cluster is down while its new container starts, but the bot never runs two containers for the same shards, so it never receives an event twice.
@@ -225,6 +232,26 @@ docker build -t localhost:5055/bot:v1 . && docker push localhost:5055/bot:v1
 ```
 
 Register `localhost:5055/bot:v1` with the same credentials in the dashboard and apply a layout. Then push `localhost:5055/bot:v2` and call the webhook with `{"tag": "v2"}`. The registry only listens on `127.0.0.1`: a CI on another machine cannot push to it.
+
+## Discord API proxy
+
+Every cluster of a bot shares the same token, so they share its rate limits too: 50 requests per second for the whole bot, the limits of each route, and the 10,000 invalid requests per 10 minutes after which Cloudflare bans the IP for an hour. Clusters that each follow the limits on their own still go over them together.
+
+Turn the proxy on from the Proxy page of the dashboard. HallMaster then runs it in its own containers, next to the clusters, and gives every cluster deployed afterwards `DISCORD_API_URL=http://hallmaster-proxy:8080/api`. Redeploy the clusters to apply it. Your bot opts in by sending its REST calls there, with Discord as the fallback for the clusters deployed while the proxy is off:
+
+```js
+// discord.js
+new Client({ intents, rest: { api: process.env.DISCORD_API_URL ?? "https://discord.com/api" } });
+```
+
+```py
+# discord.py
+discord.http.Route.BASE = os.environ.get("DISCORD_API_URL", "https://discord.com/api") + "/v10"
+```
+
+The proxy queues the requests of every cluster so that the bot stays under its global limit (set on the Proxy page, 50 unless Discord raised it) and under the limits Discord announces for each route. A request that would have to wait more than 5 seconds gets a `429` from the proxy, in the same format as Discord's, with an `X-Hallmaster-Proxy` header. Webhooks and interactions do not count against the global limit. When invalid requests pile up, the proxy first slows down the routes that failed recently. Close to the limit, it answers every request itself, except interactions, until the count goes back down, so that Cloudflare never bans the IP. The page shows the traffic, the rate limits, the latency and the busiest routes.
+
+Restarting or updating the dashboard does not cut the bots off: the proxy runs in its own containers with a restart policy. Its network address belongs to a container that never changes. The proxy itself runs inside that container's network, so updating it (the Update button, or a new `PROXY_IMAGE`) starts the new version beside the old one, and the old one stops only once the new one is ready. No request is refused during the swap. See [`packages/proxy`](packages/proxy/README.md) for the details.
 
 ## Contributing
 

@@ -144,6 +144,15 @@ model AlertWebhook {
   @@map("alert_webhook")
 }
 
+model ProxySettings {
+  id          Int     @id @default(1)
+  enabled     Boolean @default(false)
+  globalLimit Int     @default(50) @map("global_limit")
+  adminToken  String  @map("admin_token")
+
+  @@map("proxy_settings")
+}
+
 enum DeploymentStatus {
   RUNNING
   SUCCEEDED

@@ -12,6 +12,7 @@
     RocketIcon,
     SettingsIcon,
     Users,
+    WaypointsIcon,
   } from "@lucide/svelte";
   import { AppBar } from "@skeletonlabs/skeleton-svelte";
 
@@ -29,6 +30,7 @@
     administration: [
       { label: "Layout", icon: LayoutDashboardIcon, path: "/layout" },
       { label: "Deployments", icon: RocketIcon, path: "/deployments" },
+      { label: "Proxy", icon: WaypointsIcon, path: "/proxy" },
       { label: "Team", icon: Users, path: "/team" },
       { label: "Settings", icon: SettingsIcon, path: "/settings" },
     ],

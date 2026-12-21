@@ -651,6 +651,36 @@ describe("deploy webhook", () => {
   });
 });
 
+describe("proxy", () => {
+  const status = () => page.getByRole("status").textContent();
+
+  it("runs the proxy once it is turned on and asks to redeploy the clusters", async () => {
+    await page.goto("/proxy");
+    await expect.poll(status).toContain("Not running");
+
+    await page.getByText("Send the clusters through the proxy").click();
+
+    await expect.poll(status, { timeout: 30_000 }).toContain("Running");
+    await visible(page.getByText("Changes not deployed to 2 clusters"));
+    await visible(page.getByText("0 of 2 clusters deployed through the proxy"));
+  });
+
+  it("changes the global limit without restarting the proxy", async () => {
+    const limit = page.getByLabel("Global limit, shared by every cluster");
+    await limit.fill("120");
+    await page.getByRole("button", { name: "Save the global limit" }).click();
+
+    await expect.poll(() => page.getByText("120/s global").count(), { timeout: 15_000 }).toBe(1);
+  });
+
+  it("removes the proxy once it is turned off", async () => {
+    await page.getByText("Send the clusters through the proxy").click();
+
+    await expect.poll(status, { timeout: 30_000 }).toContain("Not running");
+    await visible(page.getByText("Turn the proxy on to see what goes through it"));
+  });
+});
+
 describe("deployments", () => {
   let webhookToken: string;
 

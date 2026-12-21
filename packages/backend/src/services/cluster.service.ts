@@ -21,6 +21,7 @@ import AlertService from "./alert.service";
 import ClusterOperationService from "./cluster-operation.service";
 import DockerService from "./docker.service";
 import HealthcheckService from "./healthcheck.service";
+import ProxyService, { PROXIED_LABEL, PROXY_VARIABLE, type ProxyRouting } from "./proxy.service";
 import ResourcesService from "./resources.service";
 import ShardRecommendationService from "./shard-recommendation.service";
 
@@ -36,6 +37,7 @@ type Deployment = {
   bot: Pick<Bot, "id" | "token" | "totalShards">;
   containerImage: ContainerRuntime;
   environment: EnvironmentVariables;
+  proxy: ProxyRouting | null;
 };
 
 export type RolloutOutcome = { failure: null } | { failure: string; restored: boolean };
@@ -147,6 +149,7 @@ export default class ClusterService {
     token: Bot["token"],
     containerImage: ContainerRuntime,
     environment: EnvironmentVariables,
+    proxy: ProxyRouting | null,
   ) {
     const healthcheck = HealthcheckService.containerHealthcheck(containerImage);
 
@@ -157,16 +160,18 @@ export default class ClusterService {
           this.imageReference(containerImage),
           environment,
           ...(healthcheck === undefined ? [] : [healthcheck]),
+          ...(proxy === null ? [] : [proxy.url]),
         ]),
       )
       .digest("hex");
   }
 
   private static async loadDeployment(tag?: ContainerImage["tag"]): Promise<Deployment> {
-    const [bot, containerImage, environment] = await Promise.all([
+    const [bot, containerImage, environment, proxy] = await Promise.all([
       BotRepository.findFirstIdTokenAndTotalShards(),
       ContainerImageRepository.findFirst(),
       EnvironmentVariableRepository.findMany(),
+      ProxyService.routing(),
     ]);
     if (bot === null) throw new NotFoundException({ message: "Bot not found" });
     if (containerImage === null)
@@ -175,7 +180,7 @@ export default class ClusterService {
     const deployed = { ...containerImage, tag: tag ?? containerImage.tag };
     await DockerService.ensureImage(deployed);
 
-    return { bot, containerImage: deployed, environment };
+    return { bot, containerImage: deployed, environment, proxy };
   }
 
   private static async createContainer(
@@ -183,6 +188,7 @@ export default class ClusterService {
     bot: Pick<Bot, "id" | "token" | "totalShards">,
     containerImage: ContainerRuntime,
     environment: EnvironmentVariables,
+    proxy: ProxyRouting | null,
   ) {
     const shards = cluster.shardIds.join(",");
 
@@ -194,13 +200,18 @@ export default class ClusterService {
           `DISCORD_BOT_TOKEN=${bot.token}`,
           `TOTAL_SHARDS=${bot.totalShards}`,
           `SHARD_ID_LIST=${shards}`,
+          ...(proxy === null ? [] : [`${PROXY_VARIABLE}=${proxy.url}`]),
         ],
         Labels: {
           "dev.hallmaster.cluster": cluster.id.toString(),
           "dev.hallmaster.shards": shards,
-          [DEPLOYMENT_LABEL]: this.deployment(bot.token, containerImage, environment),
+          [DEPLOYMENT_LABEL]: this.deployment(bot.token, containerImage, environment, proxy),
+          ...(proxy === null ? {} : { [PROXIED_LABEL]: "true" }),
         },
-        HostConfig: ResourcesService.hostConfig(containerImage),
+        HostConfig: {
+          ...ResourcesService.hostConfig(containerImage),
+          ...(proxy === null ? {} : { NetworkMode: proxy.network }),
+        },
         Healthcheck: HealthcheckService.containerHealthcheck(containerImage),
       },
       this.containerName(bot.id, cluster.id),
@@ -215,8 +226,15 @@ export default class ClusterService {
     bot: Pick<Bot, "id" | "token" | "totalShards">,
     containerImage: ContainerRuntime,
     environment: EnvironmentVariables,
+    proxy: ProxyRouting | null,
   ) {
-    const containerId = await this.createContainer(cluster, bot, containerImage, environment);
+    const containerId = await this.createContainer(
+      cluster,
+      bot,
+      containerImage,
+      environment,
+      proxy,
+    );
 
     await ClusterRepository.create({
       id: cluster.id,
@@ -250,8 +268,17 @@ export default class ClusterService {
       throw new NotFoundException({ message: "Container image not found" });
 
     await DockerService.ensureImage(bot.containerImage);
-    const environment = await EnvironmentVariableRepository.findMany();
-    const containerId = await this.createContainer(cluster, bot, bot.containerImage, environment);
+    const [environment, proxy] = await Promise.all([
+      EnvironmentVariableRepository.findMany(),
+      ProxyService.routing(),
+    ]);
+    const containerId = await this.createContainer(
+      cluster,
+      bot,
+      bot.containerImage,
+      environment,
+      proxy,
+    );
     await ClusterRepository.updateContainerIdById(containerId, cluster.id);
 
     return containerId;
@@ -416,15 +443,16 @@ export default class ClusterService {
   }
 
   public static async getOutdated(): Promise<ClusterId[]> {
-    const [bot, containerImage, environment, clusters] = await Promise.all([
+    const [bot, containerImage, environment, clusters, proxy] = await Promise.all([
       BotRepository.findFirstIdAndToken(),
       ContainerImageRepository.findFirst(),
       EnvironmentVariableRepository.findMany(),
       ClusterRepository.findManyWithContainerId(),
+      ProxyService.routing(),
     ]);
     if (bot === null || containerImage === null) return [];
 
-    const deployment = this.deployment(bot.token, containerImage, environment);
+    const deployment = this.deployment(bot.token, containerImage, environment, proxy);
     const labels = await DockerService.containerLabels(
       clusters.map(({ containerId }) => containerId),
     );
@@ -506,7 +534,7 @@ export default class ClusterService {
       cluster.id = nextId++;
     }
 
-    const { bot, containerImage, environment } = await this.loadDeployment();
+    const { bot, containerImage, environment, proxy } = await this.loadDeployment();
     const affectedIds = [...new Set([...previousIds, ...clusters.map(({ id }) => id!)])];
     this.setPending(affectedIds, "UPDATING");
 
@@ -530,6 +558,7 @@ export default class ClusterService {
             { ...bot, totalShards: updatedBot.totalShards },
             containerImage,
             environment,
+            proxy,
           );
 
           return { id: cluster.id!, containerId, desiredStatus };
@@ -596,6 +625,7 @@ export default class ClusterService {
       deployment.bot,
       deployment.containerImage,
       deployment.environment,
+      deployment.proxy,
     );
     await ClusterRepository.updateContainerIdById(containerId, cluster.id);
 
