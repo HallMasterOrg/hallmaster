@@ -2,9 +2,11 @@
   import { page } from "$app/state";
   import type { PublicCluster, PublicStatus } from "@hallmaster/backend/schemas";
   import {
+    BotIcon,
     CircleAlertIcon,
     CircleCheckIcon,
     CircleDashedIcon,
+    ContainerIcon,
     TriangleAlertIcon,
     WrenchIcon,
   } from "@lucide/svelte";
@@ -94,7 +96,7 @@
       <div class="flex min-w-0 items-center gap-3.5">
         {#if status.avatarUrl}
           <img
-            class="size-11 shrink-0 rounded-full"
+            class="size-11 shrink-0 rounded-container"
             src={status.avatarUrl}
             alt=""
             width="44"
@@ -102,41 +104,38 @@
           />
         {:else}
           <span
-            class="flex size-11 shrink-0 items-center justify-center rounded-full bg-(--empty) text-lg font-semibold text-(--muted)"
+            class="flex size-11 shrink-0 items-center justify-center rounded-container preset-tonal-primary"
             aria-hidden="true"
           >
-            {status.name.charAt(0).toUpperCase()}
+            <BotIcon class="size-6" />
           </span>
         {/if}
         <div class="min-w-0">
-          <h1 class="truncate text-xl font-semibold tracking-tight">{status.name}</h1>
+          <h1 class="truncate h4">{status.name}</h1>
           {#if status.description}
-            <p class="text-sm text-(--muted)">{status.description}</p>
+            <p class="text-sm text-surface-700-300">{status.description}</p>
           {/if}
         </div>
       </div>
-      <p class="text-xs text-(--faint)">
+      <p class="text-xs text-surface-600-400">
         Updated <time datetime={status.updatedAt}>{formatAgo(status.updatedAt, now)}</time>
       </p>
     </header>
 
     <div class="flex flex-col gap-3">
       <div
-        class={[
-          "flex items-center gap-3 rounded-md px-5 py-4 font-medium text-white",
-          toneFill[banner.tone],
-        ]}
+        class={["flex items-center gap-3 card px-5 py-4 font-bold", toneFill[banner.tone]]}
         role="status"
       >
-        <BannerIcon class="size-5 shrink-0" />
+        <BannerIcon class="size-elem-lg shrink-0" />
         {banner.text}
       </div>
       {#if discordTrouble}
-        <p class="flex items-start gap-2 px-1 text-sm text-(--muted)">
-          <TriangleAlertIcon class="mt-0.5 size-4 shrink-0 text-(--warn)" />
+        <p class="flex items-start gap-2 px-1 text-sm text-surface-700-300">
+          <TriangleAlertIcon class="mt-0.5 size-4 shrink-0 text-warning-600-400" />
           <span>
             Discord reports issues on its side right now, so the bot can be slow even where it runs. <a
-              class="text-(--ink) underline underline-offset-2"
+              class="anchor"
               href="#discord">Details</a
             >
           </span>
@@ -149,19 +148,26 @@
 
   <section aria-labelledby="clusters">
     <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-      <h2 id="clusters" class="text-base font-semibold">Clusters</h2>
-      <p class="text-xs text-(--faint)">
+      <h2 id="clusters" class="flex items-center gap-1.5 h6">
+        <ContainerIcon class="size-elem-lg text-primary-800-200" />
+        Clusters
+      </h2>
+      <p class="text-xs text-surface-600-400">
         {online.length} of {status.clusters.length} online · {onlineShards} of {status.totalShards}
         shards
       </p>
     </div>
 
     {#if status.clusters.length === 0}
-      <p class="mt-4 rounded-md border border-(--line) px-5 py-6 text-sm text-(--muted)">
+      <p
+        class="mt-4 card border border-surface-200-800 preset-filled-surface-100-900 px-5 py-6 text-sm text-surface-700-300"
+      >
         No clusters are running yet.
       </p>
     {:else}
-      <div class="mt-4 flex flex-col gap-5 rounded-md border border-(--line) px-5 py-5 sm:px-6">
+      <div
+        class="mt-4 flex flex-col gap-5 card border border-surface-200-800 preset-filled-surface-100-900 px-5 py-5 sm:px-6"
+      >
         <div>
           <ServerLookup bind:value={server} result={lookup} />
         </div>
@@ -176,10 +182,10 @@
 
   <Incidents incidents={status.incidents} {now} />
 
-  <footer class="border-t border-(--line) pt-6 text-center text-xs text-(--faint)">
+  <footer class="border-t border-surface-200-800 pt-6 text-center text-xs text-surface-600-400">
     Powered by
     <a
-      class="text-(--muted) hover:text-(--ink)"
+      class="anchor"
       href="https://github.com/HallMasterOrg/hallmaster"
       target="_blank"
       rel="noreferrer">HallMaster</a

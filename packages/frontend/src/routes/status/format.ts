@@ -16,51 +16,43 @@ export { shardRanges } from "@hallmaster/backend/shards";
 export type Tone = "ok" | "warn" | "down" | "info" | "none";
 
 export const toneText: Record<Tone, string> = {
-  ok: "text-(--ok)",
-  warn: "text-(--warn)",
-  down: "text-(--down)",
-  info: "text-(--info)",
-  none: "text-(--muted)",
+  ok: "text-success-600-400",
+  warn: "text-warning-600-400",
+  down: "text-error-600-400",
+  info: "text-primary-600-400",
+  none: "text-surface-700-300",
 };
 
 export const toneBar: Record<Tone, string> = {
-  ok: "bg-(--ok-bar)",
-  warn: "bg-(--warn-bar)",
-  down: "bg-(--down-bar)",
-  info: "bg-(--info-bar)",
-  none: "bg-(--empty)",
+  ok: "bg-success-500",
+  warn: "bg-warning-500",
+  down: "bg-error-500",
+  info: "bg-primary-500",
+  none: "bg-surface-200-800",
 };
 
 export const toneFill: Record<Tone, string> = {
-  ok: "bg-(--ok-fill)",
-  warn: "bg-(--warn-fill)",
-  down: "bg-(--down-fill)",
-  info: "bg-(--info-fill)",
-  none: "bg-(--faint)",
+  ok: "preset-filled-success-500",
+  warn: "preset-filled-warning-500",
+  down: "preset-filled-error-500",
+  info: "preset-filled-primary-500",
+  none: "preset-filled-surface-500",
 };
 
 export const toneSoft: Record<Tone, string> = {
-  ok: "bg-(--ok-soft) text-(--ok)",
-  warn: "bg-(--warn-soft) text-(--warn)",
-  down: "bg-(--down-soft) text-(--down)",
-  info: "bg-(--info-soft) text-(--info)",
-  none: "bg-(--empty) text-(--muted)",
+  ok: "preset-tonal-success",
+  warn: "preset-tonal-warning",
+  down: "preset-tonal-error",
+  info: "preset-tonal-primary",
+  none: "preset-tonal-surface",
 };
 
 export const toneDot: Record<Tone, string> = {
-  ok: "bg-(--ok)",
-  warn: "bg-(--warn)",
-  down: "bg-(--down)",
-  info: "bg-(--info)",
-  none: "bg-(--faint)",
-};
-
-export const toneBorder: Record<Tone, string> = {
-  ok: "border-(--ok)",
-  warn: "border-(--warn)",
-  down: "border-(--down)",
-  info: "border-(--info)",
-  none: "border-(--line)",
+  ok: "bg-success-500",
+  warn: "bg-warning-500",
+  down: "bg-error-500",
+  info: "bg-primary-500",
+  none: "bg-surface-500",
 };
 
 export const clusterStates: Record<
@@ -125,6 +117,10 @@ export function clusterName(id: number) {
 
 export function formatDay(date: string | number) {
   return dayFormat.format(typeof date === "string" ? Date.parse(date) : date);
+}
+
+export function formatShortDay(date: string) {
+  return shortDayFormat.format(Date.parse(date));
 }
 
 export function dayKey(time: number) {
