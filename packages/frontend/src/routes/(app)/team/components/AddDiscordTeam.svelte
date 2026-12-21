@@ -25,7 +25,9 @@
 <div class="flex items-center gap-3 card preset-filled-surface-100-900 p-4">
   <div class="flex min-w-0 grow flex-col">
     <p class="text-sm">Discord team</p>
-    <p class="text-xs opacity-60">Adds the bot's team from the Developer Portal.</p>
+    <p class="text-xs opacity-60">
+      Adds the bot's team from the Developer Portal, read-only members as viewers.
+    </p>
   </div>
 
   <button

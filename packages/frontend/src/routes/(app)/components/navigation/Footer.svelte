@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { User } from "@hallmaster/backend/schemas";
-  import { LogOutIcon, UserIcon } from "@lucide/svelte";
+  import { EyeIcon, LogOutIcon, UserIcon } from "@lucide/svelte";
   import { Avatar } from "@skeletonlabs/skeleton-svelte";
 
   import ConfirmButton from "#lib/components/ConfirmButton.svelte";
   import { getUser, logout } from "#lib/remotes/auth.remote.ts";
+  import canEdit from "#lib/utils/canEdit.ts";
 </script>
 
 {#snippet profile(user?: User)}
@@ -20,6 +21,15 @@
       {#if user}
         <p class="truncate text-sm font-bold">{user.displayName ?? user.username}</p>
         <p class="truncate text-xs opacity-60">@{user.username}</p>
+        {#if !canEdit(user)}
+          <span
+            class="text-2xs mt-1 badge w-fit preset-tonal-surface"
+            title="You can look at everything but not make changes"
+          >
+            <EyeIcon class="size-elem-xs" />
+            Read only
+          </span>
+        {/if}
       {:else}
         <div class="mb-1 placeholder w-20 animate-pulse"></div>
         <div class="placeholder w-14 animate-pulse"></div>

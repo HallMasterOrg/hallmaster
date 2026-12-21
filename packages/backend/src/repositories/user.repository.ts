@@ -1,5 +1,7 @@
 import prisma from "#lib/database";
-import { Prisma, type User } from "#prisma/client";
+import { Prisma, type User, type UserRole } from "#prisma/client";
+
+class OwnershipRollback extends Error {}
 
 export default class UserRepository {
   static async count() {
@@ -21,11 +23,10 @@ export default class UserRepository {
     }
   }
 
-  static async createAdmins(data: Omit<Prisma.UserCreateManyInput, "role">[]) {
-    return prisma.user.createManyAndReturn({
-      data: data.map((user) => ({ ...user, role: "ADMIN" as const })),
-      skipDuplicates: true,
-    });
+  static async createMembers(
+    data: (Prisma.UserCreateManyInput & { role: Exclude<UserRole, "OWNER"> })[],
+  ) {
+    return prisma.user.createManyAndReturn({ data, skipDuplicates: true });
   }
 
   static async findById(id: User["id"]) {
@@ -40,23 +41,44 @@ export default class UserRepository {
     return prisma.user.update({ where: { id }, data });
   }
 
-  static async deleteAdminById(id: User["id"]) {
-    const { count } = await prisma.user.deleteMany({ where: { id, role: "ADMIN" } });
+  static async updateMemberRole(id: User["id"], role: Exclude<UserRole, "OWNER">) {
+    const users = await prisma.user.updateManyAndReturn({
+      where: { id, role: { not: "OWNER" } },
+      data: { role },
+    });
+
+    return users.at(0) ?? null;
+  }
+
+  static async deleteMemberById(id: User["id"]) {
+    const { count } = await prisma.user.deleteMany({ where: { id, role: { not: "OWNER" } } });
 
     return count > 0;
   }
 
-  static async transferOwnership(from: User["id"], to: User["id"]) {
-    return prisma.$transaction(async (tx) => {
-      const { count } = await tx.user.updateMany({
-        where: { id: from, role: "OWNER" },
-        data: { role: "ADMIN" },
+  static async transferOwnership(
+    from: User["id"],
+    to: User["id"],
+  ): Promise<"transferred" | "not-owner" | "not-admin"> {
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const demoted = await tx.user.updateMany({
+          where: { id: from, role: "OWNER" },
+          data: { role: "ADMIN" },
+        });
+        if (demoted.count === 0) return "not-owner";
+
+        const promoted = await tx.user.updateMany({
+          where: { id: to, role: "ADMIN" },
+          data: { role: "OWNER" },
+        });
+        if (promoted.count === 0) throw new OwnershipRollback();
+
+        return "transferred";
       });
-      if (count === 0) return false;
-
-      await tx.user.update({ where: { id: to }, data: { role: "OWNER" } });
-
-      return true;
-    });
+    } catch (error) {
+      if (error instanceof OwnershipRollback) return "not-admin";
+      throw error;
+    }
   }
 }

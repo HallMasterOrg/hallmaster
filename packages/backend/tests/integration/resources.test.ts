@@ -4,16 +4,20 @@ import prisma from "#lib/database";
 import socket from "#lib/docker";
 
 import {
+  ADMIN,
+  addAdmin,
   BOT_ID,
   containerId,
   containerState,
   createBot,
   inspectContainer,
+  logIn,
   previousContainerState,
   register,
   request,
   resetState,
   settled,
+  VIEWER,
 } from "./helpers";
 
 const MB = 1024 * 1024;
@@ -206,6 +210,7 @@ describe("with a container image", () => {
         status: 200,
         body: {
           command: null,
+          source: "NONE",
           startPeriodSeconds: 60,
           readyDelaySeconds: null,
           readyTimeoutSeconds: null,
@@ -213,6 +218,31 @@ describe("with a container image", () => {
           defaults: { readyDelaySeconds: 0, readyTimeoutSeconds: 300 },
         },
       });
+    });
+
+    it("hides the command from viewers but not from admins", async () => {
+      const command = "curl -fsS -H 'Authorization: Bearer fake-secret-token' localhost/health";
+      await putHealthcheck({ command, readyTimeoutSeconds: 120 });
+
+      const healthcheckOf = async (user: typeof ADMIN, role: string) => {
+        await addAdmin(token, user, role);
+        const response = await request("/bot/healthcheck", { token: await logIn(user) });
+
+        return { status: response.status, text: await response.text() };
+      };
+
+      const viewer = await healthcheckOf(VIEWER, "VIEWER");
+      expect(viewer.status).toBe(200);
+      expect(viewer.text).not.toContain("fake-secret-token");
+      expect(JSON.parse(viewer.text)).toMatchObject({
+        command: null,
+        source: "COMMAND",
+        imageHealthcheck: null,
+        readyTimeoutSeconds: 120,
+      });
+
+      const admin = await healthcheckOf(ADMIN, "ADMIN");
+      expect(JSON.parse(admin.text)).toMatchObject({ command, source: "COMMAND" });
     });
 
     it("is given to the clusters on their next deployment", async () => {

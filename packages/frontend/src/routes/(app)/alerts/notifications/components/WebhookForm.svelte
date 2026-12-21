@@ -17,9 +17,9 @@
 
   import WebhookStatus from "./WebhookStatus.svelte";
 
-  type Props = { webhook: AlertWebhook };
+  type Props = { webhook: AlertWebhook; editable: boolean };
 
-  let { webhook }: Props = $props();
+  let { webhook, editable }: Props = $props();
 
   const form = updateAlertWebhook.preflight(UpdateAlertWebhookSchema);
   const { fields } = form;
@@ -68,20 +68,24 @@
 
 {#snippet webhookBody()}
   {#if webhook.webhookId !== null}
-    <WebhookStatus webhook={{ ...webhook, webhookId: webhook.webhookId }} />
+    <WebhookStatus webhook={{ ...webhook, webhookId: webhook.webhookId }} {editable} />
+  {:else if !editable}
+    <p class="text-sm text-surface-700-300">No webhook yet</p>
   {/if}
 
-  <input
-    {...fields.url.as("password")}
-    class={["input text-sm", urlIssue && "border-error-500"]}
-    aria-label="Webhook URL"
-    placeholder={webhook.webhookId === null
-      ? "https://discord.com/api/webhooks/…"
-      : "Paste a new URL to replace it"}
-    autocomplete="off"
-    required={webhook.webhookId === null}
-  />
-  {@render issue(urlIssue?.message)}
+  {#if editable}
+    <input
+      {...fields.url.as("password")}
+      class={["input text-sm", urlIssue && "border-error-500"]}
+      aria-label="Webhook URL"
+      placeholder={webhook.webhookId === null
+        ? "https://discord.com/api/webhooks/…"
+        : "Paste a new URL to replace it"}
+      autocomplete="off"
+      required={webhook.webhookId === null}
+    />
+    {@render issue(urlIssue?.message)}
+  {/if}
 {/snippet}
 
 {#snippet mentionsBody()}
@@ -93,36 +97,38 @@
     placeholder="@everyone, <@user ID>, <@&role ID>"
     spellcheck="false"></textarea>
 
-  <div class="flex items-center gap-2">
-    <ul class="flex grow flex-wrap gap-1" aria-label="Add a mention">
-      {#each ["@everyone", "@here"] as text (text)}
-        <li>
-          <button type="button" class="chip preset-tonal text-xs" onclick={() => mention(text)}>
-            {text}
-          </button>
-        </li>
-      {/each}
-      <svelte:boundary>
-        {#each await users as user (user.id)}
+  {#if editable}
+    <div class="flex items-center gap-2">
+      <ul class="flex grow flex-wrap gap-1" aria-label="Add a mention">
+        {#each ["@everyone", "@here"] as text (text)}
           <li>
-            <button
-              type="button"
-              class="chip preset-tonal text-xs"
-              title={`<@${user.id}>`}
-              onclick={() => mention(`<@${user.id}>`)}
-            >
-              @{user.displayName ?? user.username}
+            <button type="button" class="chip preset-tonal text-xs" onclick={() => mention(text)}>
+              {text}
             </button>
           </li>
         {/each}
+        <svelte:boundary>
+          {#each await users as user (user.id)}
+            <li>
+              <button
+                type="button"
+                class="chip preset-tonal text-xs"
+                title={`<@${user.id}>`}
+                onclick={() => mention(`<@${user.id}>`)}
+              >
+                @{user.displayName ?? user.username}
+              </button>
+            </li>
+          {/each}
 
-        {#snippet failed()}{/snippet}
-      </svelte:boundary>
-    </ul>
-    <span class="shrink-0 text-xs text-surface-600-400">
-      {content.length}/{DISCORD_MESSAGE_MAX_LENGTH}
-    </span>
-  </div>
+          {#snippet failed()}{/snippet}
+        </svelte:boundary>
+      </ul>
+      <span class="shrink-0 text-xs text-surface-600-400">
+        {content.length}/{DISCORD_MESSAGE_MAX_LENGTH}
+      </span>
+    </div>
+  {/if}
   {@render issue(contentIssue?.message)}
 {/snippet}
 
@@ -143,6 +149,7 @@
   <Switch
     class="mt-1"
     checked={fields.notifyResolved.value()}
+    disabled={!editable}
     onCheckedChange={({ checked }) => fields.notifyResolved.set(checked)}
   >
     <Switch.Control>
@@ -168,35 +175,40 @@
   class="flex flex-col"
   oninput={() => form.validate({ preflightOnly: true })}
 >
-  <header class="flex items-center justify-between gap-4 pb-5">
-    <h2 class="h6 font-normal">Discord notifications</h2>
+  <fieldset class="contents" disabled={!editable}>
+    <header class="flex items-center justify-between gap-4 pb-5">
+      <h2 class="h6 font-normal">Discord notifications</h2>
 
-    <Switch
-      checked={fields.enabled.value()}
-      onCheckedChange={({ checked }) => fields.enabled.set(checked)}
-    >
-      <Switch.Label class="text-sm">Post the alerts</Switch.Label>
-      <Switch.Control>
-        <Switch.Thumb />
-      </Switch.Control>
-      <Switch.HiddenInput />
-    </Switch>
-    <input {...fields.enabled.as("hidden", fields.enabled.value() ?? false)} />
-  </header>
+      <Switch
+        checked={fields.enabled.value()}
+        disabled={!editable}
+        onCheckedChange={({ checked }) => fields.enabled.set(checked)}
+      >
+        <Switch.Label class="text-sm">Post the alerts</Switch.Label>
+        <Switch.Control>
+          <Switch.Thumb />
+        </Switch.Control>
+        <Switch.HiddenInput />
+      </Switch>
+      <input {...fields.enabled.as("hidden", fields.enabled.value() ?? false)} />
+    </header>
 
-  <Section title="Webhook" hint="Channel settings › Integrations › Webhooks">
-    {@render webhookBody()}
-  </Section>
-  <Section title="Mentions" hint="Who gets pinged with each alert">
-    {@render mentionsBody()}
-  </Section>
-  <Section title="Alerts" hint="What gets posted">
-    {@render alertsBody()}
-  </Section>
+    <Section title="Webhook" hint="Channel settings › Integrations › Webhooks">
+      {@render webhookBody()}
+    </Section>
+    <Section title="Mentions" hint="Who gets pinged with each alert">
+      {@render mentionsBody()}
+    </Section>
+    <Section title="Alerts" hint="What gets posted">
+      {@render alertsBody()}
+    </Section>
+  </fieldset>
 
-  <footer class="flex justify-end border-t border-surface-200-800 pt-4">
-    <button class="btn preset-filled-primary-500 btn-sm" disabled={!!updateAlertWebhook.pending}>
-      Save
-    </button>
-  </footer>
+  {#if editable}
+    <footer class="flex justify-end border-t border-surface-200-800 pt-4">
+      <button class="btn preset-filled-primary-500 btn-sm" disabled={!!updateAlertWebhook.pending}>
+        Save
+      </button>
+    </footer>
+  {/if}
 </form>

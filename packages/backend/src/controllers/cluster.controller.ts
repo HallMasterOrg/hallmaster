@@ -3,7 +3,7 @@ import { describeRoute, resolver } from "hono-openapi";
 import { streamSSE } from "hono/streaming";
 
 import activity from "#middlewares/activity.middleware";
-import authMiddlewares, { type AuthEnv } from "#middlewares/auth.middlware";
+import authMiddlewares, { adminOnly, type AuthEnv } from "#middlewares/auth.middlware";
 import validator from "#middlewares/validator.middleware";
 import {
   ClusterActionParamSchema,
@@ -99,6 +99,7 @@ const clusterController = new Hono<AuthEnv>()
         },
       },
     }),
+    ...adminOnly,
     ...activity("clusters.layout"),
     validator("json", UpdateClustersSchema),
     async (c) => {
@@ -152,6 +153,7 @@ const clusterController = new Hono<AuthEnv>()
         },
       },
     }),
+    ...adminOnly,
     ...activity("clusters.redeploy"),
     async (c) => {
       const clusters = await DeploymentService.redeploy(c.get("user"));
@@ -278,6 +280,7 @@ const clusterController = new Hono<AuthEnv>()
         },
       },
     }),
+    ...adminOnly,
     ...activity(["clusters.start", "clusters.stop", "clusters.restart"]),
     validator("param", ClusterActionParamSchema),
     async (c) => {
@@ -354,6 +357,7 @@ const clusterController = new Hono<AuthEnv>()
         },
       },
     }),
+    ...adminOnly,
     ...activity("cluster.remove"),
     validator("param", ClusterIdParamSchema),
     async (c) => {
@@ -605,6 +609,7 @@ const clusterController = new Hono<AuthEnv>()
         },
       },
     }),
+    ...adminOnly,
     ...activity(["cluster.start", "cluster.stop", "cluster.restart"]),
     validator("param", ClusterIdActionParamSchema),
     async (c) => {

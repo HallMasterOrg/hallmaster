@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 
 import activity from "#middlewares/activity.middleware";
-import authMiddlewares, { type AuthEnv } from "#middlewares/auth.middlware";
+import authMiddlewares, { adminOnly, type AuthEnv } from "#middlewares/auth.middlware";
 import validator from "#middlewares/validator.middleware";
 import {
   DeploymentRecordSchema,
@@ -75,6 +75,7 @@ const deploymentController = new Hono<AuthEnv>()
       description: "Update the deployment settings",
       responses: { 200: settingsResponse, 404: containerImageNotFound },
     }),
+    ...adminOnly,
     ...activity("deployments.settings"),
     validator("json", DeploymentSettingsSchema),
     async (c) => {
@@ -160,6 +161,7 @@ const deploymentController = new Hono<AuthEnv>()
         },
       },
     }),
+    ...adminOnly,
     ...activity("deployments.rollback"),
     validator("param", DeploymentIdSchema),
     async (c) => {

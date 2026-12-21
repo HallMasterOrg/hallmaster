@@ -261,7 +261,7 @@ describe("missing bot", () => {
     ["update its token", () => BotService.update({ token: "new.token" })],
     ["delete it", () => BotService.delete()],
     ["read its Discord profile", () => BotService.discordProfile()],
-    ["read its environment", () => BotService.getEnvironment()],
+    ["read its environment", () => BotService.getEnvironment("OWNER")],
     ["change its environment", () => BotService.updateEnvironment({ variables: [] })],
   ])("refuses to %s", async (_case, action) => {
     await expect(action()).rejects.toMatchObject({ status: 404, message: "Bot not found" });
@@ -281,15 +281,38 @@ describe("missing bot", () => {
 });
 
 describe("environment", () => {
+  const variables = [
+    { key: "DATABASE_URL", value: "postgres://bot:secret@db/bot" },
+    { key: "LOG_LEVEL", value: "info" },
+  ];
+
+  it.each(["OWNER", "ADMIN"] as const)("gives the values to the %s", async (role) => {
+    vi.mocked(BotRepository.findFirstId).mockResolvedValue({ id: "bot" });
+    vi.mocked(EnvironmentVariableRepository.findMany).mockResolvedValue(variables);
+
+    expect(await BotService.getEnvironment(role)).toEqual({ variables });
+  });
+
+  it("gives only the names to a viewer", async () => {
+    vi.mocked(BotRepository.findFirstId).mockResolvedValue({ id: "bot" });
+    vi.mocked(EnvironmentVariableRepository.findMany).mockResolvedValue(variables);
+
+    expect(await BotService.getEnvironment("VIEWER")).toEqual({
+      variables: [
+        { key: "DATABASE_URL", value: null },
+        { key: "LOG_LEVEL", value: null },
+      ],
+    });
+  });
+
   it("replaces every variable of the bot", async () => {
-    const variables = [{ key: "DATABASE_URL", value: "postgres://bot" }];
     vi.mocked(BotRepository.findFirstId).mockResolvedValue({ id: "bot" });
     vi.mocked(EnvironmentVariableRepository.findMany).mockResolvedValue([]);
     vi.mocked(EnvironmentVariableRepository.replaceAll).mockResolvedValue(variables);
 
     expect(await BotService.updateEnvironment({ variables })).toEqual({
       variables,
-      changes: { added: ["DATABASE_URL"], changed: [], removed: [] },
+      changes: { added: variables.map(({ key }) => key), changed: [], removed: [] },
     });
     expect(EnvironmentVariableRepository.replaceAll).toHaveBeenCalledWith("bot", variables);
   });

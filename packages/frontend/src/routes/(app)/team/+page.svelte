@@ -7,9 +7,9 @@
   import { getUser } from "#lib/remotes/auth.remote.ts";
   import { getUsers } from "#lib/remotes/users.remote.ts";
 
-  import AddAdmin from "./components/AddAdmin.svelte";
   import AddDiscordTeam from "./components/AddDiscordTeam.svelte";
-  import AdminRow from "./components/AdminRow.svelte";
+  import AddMember from "./components/AddMember.svelte";
+  import MemberRow from "./components/MemberRow.svelte";
 
   const me = getUser();
   const users = getUsers();
@@ -18,13 +18,14 @@
 <div>
   <h6 class="h6 font-normal">Team</h6>
   <p class="text-xs opacity-60">
-    These Discord accounts can log in and manage the bot. The owner also manages this list.
+    These Discord accounts can log in. Admins manage the bot, viewers can only look. The owner also
+    manages this list.
   </p>
 </div>
 
 <svelte:boundary>
   {#if (await me).role === "OWNER"}
-    <AddAdmin />
+    <AddMember />
     <AddDiscordTeam />
   {:else}
     <p class="flex items-center gap-2 card preset-tonal-surface p-3 text-xs">
@@ -40,7 +41,7 @@
         animate:flip={{ duration: 200 }}
         transition:slide={{ duration: 150 }}
       >
-        <AdminRow {user} me={await me} />
+        <MemberRow {user} me={await me} />
       </li>
     {/each}
   </ul>

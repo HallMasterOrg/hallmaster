@@ -13,11 +13,13 @@ import {
   addAdmin,
   BOT_ID,
   createBot,
+  logIn,
   logInWithDiscord,
   OWNER,
   register,
   request,
   resetState,
+  VIEWER,
 } from "./helpers";
 
 type Entry = {
@@ -100,6 +102,7 @@ describe("mapping", () => {
 
     expect(paths["/api/webhooks/deploy"].post[ACTIVITY_EXTENSION]).toEqual(["ci.deploy"]);
     expect(paths["/api/auth/discord"].post[ACTIVITY_EXTENSION]).toEqual(["auth.login"]);
+    expect(paths["/api/users/{id}/role"].put[ACTIVITY_EXTENSION]).toEqual(["user.role"]);
   });
 });
 
@@ -131,7 +134,7 @@ describe("recording", () => {
     expect(entries.map(({ actor, action, summary }) => [actor.name, action, summary])).toEqual([
       ["Admin", "bot.environment", "changed the environment: added SENTRY_DSN"],
       ["Admin", "auth.login", "signed in"],
-      ["Owner", "user.add", "added Admin to the team"],
+      ["Owner", "user.add", "added Admin to the team as an admin"],
       ["Owner", "auth.login", "signed in"],
     ]);
   });
@@ -144,7 +147,49 @@ describe("recording", () => {
 
     expect(entries.map(({ target, summary }) => [target, summary])).toEqual([
       [{ id: ADMIN.id, name: "Admin" }, "removed Admin from the team"],
-      [{ id: ADMIN.id, name: "Admin" }, "added Admin to the team"],
+      [{ id: ADMIN.id, name: "Admin" }, "added Admin to the team as an admin"],
+    ]);
+  });
+
+  it("records the role given to a member and its changes, readable by a viewer", async () => {
+    await addAdmin(token, VIEWER, "VIEWER");
+    await request("/bot/environment", {
+      method: "PUT",
+      token,
+      body: { variables: [{ key: "SENTRY_DSN", value: "https://hidden@sentry.io/1" }] },
+    });
+    const viewerToken = await logIn(VIEWER);
+    const refused = await request("/bot/environment", {
+      method: "PUT",
+      token: viewerToken,
+      body: { variables: [] },
+    });
+    await request(`/users/${VIEWER.id}/role`, { method: "PUT", token, body: { role: "ADMIN" } });
+
+    const response = await request("/activity", { token: viewerToken });
+    const { entries } = (await response.json()) as Page;
+
+    expect(refused.status).toBe(403);
+    expect(response.status).toBe(200);
+    expect(JSON.stringify(entries)).not.toContain("hidden@sentry.io");
+    expect(
+      entries.map(({ actor, action, details, summary }) => [actor.name, action, details, summary]),
+    ).toEqual([
+      [
+        "Owner",
+        "user.role",
+        { from: "VIEWER", to: "ADMIN" },
+        "made Viewer an admin instead of a viewer",
+      ],
+      ["Viewer", "auth.login", {}, "signed in"],
+      [
+        "Owner",
+        "bot.environment",
+        { added: ["SENTRY_DSN"], changed: [], removed: [] },
+        "changed the environment: added SENTRY_DSN",
+      ],
+      ["Owner", "user.add", { role: "VIEWER" }, "added Viewer to the team as a viewer"],
+      ["Owner", "auth.login", {}, "signed in"],
     ]);
   });
 

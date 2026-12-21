@@ -1,5 +1,9 @@
 <script lang="ts">
-  import { EnvironmentSchema, type EnvironmentVariables } from "@hallmaster/backend/schemas";
+  import {
+    EnvironmentSchema,
+    type EnvironmentVariables,
+    type EnvironmentView,
+  } from "@hallmaster/backend/schemas";
   import { EyeIcon, EyeOffIcon, FileUpIcon, PlusIcon, TrashIcon } from "@lucide/svelte";
   import type { Attachment } from "svelte/attachments";
   import { fade, slide } from "svelte/transition";
@@ -13,7 +17,10 @@
   const form = updateEnvironment.preflight(EnvironmentSchema.partial());
   const fields = form.fields.variables;
 
-  const initial = (await environment).variables;
+  const reveal = ({ variables }: EnvironmentView): EnvironmentVariables =>
+    variables.map(({ key, value }) => ({ key, value: value ?? "" }));
+
+  const initial = reveal(await environment);
   fields.set(initial);
 
   let ids = $state<string[]>(initial.map(() => crypto.randomUUID()));
@@ -27,7 +34,7 @@
       variables.map(({ key, value }) => [key, value]).sort(([a], [b]) => a.localeCompare(b)),
     );
 
-  let saved = $derived(serialize((await environment).variables));
+  let saved = $derived(serialize(reveal(await environment)));
   let changed = $derived(serialize(current()) !== saved);
 
   function load(variables: EnvironmentVariables) {
@@ -195,7 +202,7 @@
         <button
           type="button"
           class="btn btn-sm hover:underline"
-          onclick={async () => load((await environment).variables)}
+          onclick={async () => load(reveal(await environment))}
         >
           Reset
         </button>

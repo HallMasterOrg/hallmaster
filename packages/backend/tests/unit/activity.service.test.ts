@@ -127,9 +127,15 @@ describe("sentences", () => {
   });
 
   it("names the member, even once they are gone", () => {
-    expect(summary("user.add", {}, { targetId: "2", targetName: "Bob" })).toBe(
-      "added Bob to the team",
+    expect(summary("user.add", { role: "VIEWER" }, { targetId: "2", targetName: "Bob" })).toBe(
+      "added Bob to the team as a viewer",
     );
+    expect(summary("user.add", {}, { targetId: "2", targetName: "Bob" })).toBe(
+      "added Bob to the team as an admin",
+    );
+    expect(
+      summary("user.role", { from: "VIEWER", to: "ADMIN" }, { targetId: "2", targetName: "Bob" }),
+    ).toBe("made Bob an admin instead of a viewer");
     expect(summary("user.remove", {}, { targetId: "222222222222222222" })).toBe(
       "removed 222222222222222222 from the team",
     );
@@ -140,7 +146,13 @@ describe("sentences", () => {
 
   it("says who a team sync added", () => {
     expect(summary("user.team-sync", { added: ["Bob", "Eve"] })).toBe(
-      "synced the Discord team: added Bob, Eve",
+      "synced the Discord team: added Bob, Eve as admins",
+    );
+    expect(summary("user.team-sync", { added: ["Bob", "Eve", "Ann"], viewers: ["Eve"] })).toBe(
+      "synced the Discord team: added Bob, Ann as admins and Eve as a viewer",
+    );
+    expect(summary("user.team-sync", { added: ["Eve"], viewers: ["Eve"] })).toBe(
+      "synced the Discord team: added Eve as a viewer",
     );
     expect(summary("user.team-sync", { added: [] })).toBe(
       "synced the Discord team, nobody new to add",

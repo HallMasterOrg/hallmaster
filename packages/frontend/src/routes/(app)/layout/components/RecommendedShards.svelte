@@ -6,9 +6,10 @@
 
   interface Props {
     layout?: LayoutManager;
+    editable?: boolean;
   }
 
-  let { layout }: Props = $props();
+  let { layout, editable = false }: Props = $props();
 </script>
 
 <svelte:boundary>
@@ -26,14 +27,16 @@
         </span>
       </p>
 
-      <button
-        class="btn preset-tonal-warning btn-sm"
-        title={`Spread ${shards} shards evenly over the clusters, then review and save`}
-        onclick={() => layout.distribute(shards)}
-      >
-        <WandSparklesIcon />
-        <span>Use {shards} shards</span>
-      </button>
+      {#if editable}
+        <button
+          class="btn preset-tonal-warning btn-sm"
+          title={`Spread ${shards} shards evenly over the clusters, then review and save`}
+          onclick={() => layout.distribute(shards)}
+        >
+          <WandSparklesIcon />
+          <span>Use {shards} shards</span>
+        </button>
+      {/if}
     </div>
   {:else}
     <p class="text-sm text-surface-700-300">

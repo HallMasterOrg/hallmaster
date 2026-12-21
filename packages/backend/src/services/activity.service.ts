@@ -40,6 +40,14 @@ const FALLBACK_SUMMARIES = {
 
 type BulkVerb = { past: string; base: string };
 
+type UserRoleName = ActivityDetails<"user.role">["to"];
+
+const ROLE_NAMES = {
+  OWNER: "the owner",
+  ADMIN: "an admin",
+  VIEWER: "a viewer",
+} as const satisfies Record<UserRoleName, string>;
+
 export default class ActivityService {
   public static userName(user: Pick<UserRow, "username" | "displayName">) {
     return user.displayName ?? user.username;
@@ -135,6 +143,26 @@ export default class ActivityService {
     return clusters.length === 0
       ? failure
       : `${past} ${this.count(clusters.length, "cluster")} but ${failure}`;
+  }
+
+  private static role(role: UserRoleName) {
+    return ROLE_NAMES[role];
+  }
+
+  private static teamSyncSummary({ added, viewers }: ActivityDetails<"user.team-sync">) {
+    if (added.length === 0) return "synced the Discord team, nobody new to add";
+
+    const admins = added.filter((name) => !viewers.includes(name));
+    const parts = [
+      admins.length === 0
+        ? null
+        : `${this.names(admins)} as ${admins.length === 1 ? "an admin" : "admins"}`,
+      viewers.length === 0
+        ? null
+        : `${this.names(viewers)} as ${viewers.length === 1 ? "a viewer" : "viewers"}`,
+    ].filter((part) => part !== null);
+
+    return `synced the Discord team: added ${parts.join(" and ")}`;
   }
 
   private static resourcesSummary({
@@ -252,18 +280,18 @@ export default class ActivityService {
       case "proxy.upgrade":
         return `upgraded the Discord API proxy to ${this.shortImage(ACTIVITIES[action].details.parse(details).image)}`;
       case "user.add":
-        return `added ${target} to the team`;
+        return `added ${target} to the team as ${this.role(ACTIVITIES[action].details.parse(details).role)}`;
+      case "user.role": {
+        const { from, to } = ACTIVITIES[action].details.parse(details);
+
+        return `made ${target} ${this.role(to)} instead of ${this.role(from)}`;
+      }
       case "user.remove":
         return `removed ${target} from the team`;
       case "user.ownership":
         return `gave the ownership to ${target}`;
-      case "user.team-sync": {
-        const { added } = ACTIVITIES[action].details.parse(details);
-
-        return added.length === 0
-          ? "synced the Discord team, nobody new to add"
-          : `synced the Discord team: added ${this.names(added)}`;
-      }
+      case "user.team-sync":
+        return this.teamSyncSummary(ACTIVITIES[action].details.parse(details));
       case "auth.login":
         return "signed in";
     }

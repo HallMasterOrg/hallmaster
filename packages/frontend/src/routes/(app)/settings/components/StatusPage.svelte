@@ -10,6 +10,10 @@
   import toaster from "#lib/utils/toaster.ts";
   import toastError from "#lib/utils/toastError.ts";
 
+  type Props = { editable: boolean };
+
+  let { editable }: Props = $props();
+
   const settings = getStatusPageSettings();
   const saved = $derived(await settings);
   const form = updateStatusPage.preflight(UpdateStatusPageSchema);
@@ -49,7 +53,11 @@
   class="flex flex-col gap-3"
   oninput={() => form.validate({ preflightOnly: true })}
 >
-  <Switch checked={enabled} onCheckedChange={({ checked }) => fields.enabled.set(checked)}>
+  <Switch
+    checked={enabled}
+    disabled={!editable}
+    onCheckedChange={({ checked }) => fields.enabled.set(checked)}
+  >
     <Switch.Control>
       <Switch.Thumb />
     </Switch.Control>
@@ -58,7 +66,7 @@
   </Switch>
   <input {...fields.enabled.as("hidden", enabled)} />
 
-  <div class="grid gap-2 sm:grid-cols-2">
+  <fieldset class="grid gap-2 sm:grid-cols-2" disabled={!editable}>
     <LabeledInput
       label="Title"
       placeholder="Discord name"
@@ -71,7 +79,7 @@
       {...fields.description.as("text")}
       issues={fields.description.issues()}
     />
-  </div>
+  </fieldset>
 
   <div class="input flex items-center gap-1 overflow-hidden">
     <input class="grow font-mono text-sm" aria-label="Status page URL" readonly value={url} />
@@ -101,12 +109,14 @@
       Link it from your bot's website or support server. It shows the clusters, their uptime and the
       incidents, never your settings or logs.
     </p>
-    <button
-      class="btn shrink-0 preset-filled-primary-500 btn-sm"
-      aria-label="Save the status page"
-      disabled={!!updateStatusPage.pending}
-    >
-      Save
-    </button>
+    {#if editable}
+      <button
+        class="btn shrink-0 preset-filled-primary-500 btn-sm"
+        aria-label="Save the status page"
+        disabled={!!updateStatusPage.pending}
+      >
+        Save
+      </button>
+    {/if}
   </div>
 </form>

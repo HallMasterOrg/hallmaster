@@ -5,7 +5,13 @@ import activity from "#middlewares/activity.middleware";
 import authMiddlewares, { ownerOnly, type AuthEnv } from "#middlewares/auth.middlware";
 import validator from "#middlewares/validator.middleware";
 import { ApiErrorSchema } from "#schemas/error.schema";
-import { AddUserSchema, UserIdParamSchema, UserSchema, UsersSchema } from "#schemas/user.schema";
+import {
+  AddUserSchema,
+  UpdateUserRoleSchema,
+  UserIdParamSchema,
+  UserSchema,
+  UsersSchema,
+} from "#schemas/user.schema";
 import ActivityService from "#services/activity.service";
 import UserService from "#services/user.service";
 
@@ -43,7 +49,7 @@ const userController = new Hono<AuthEnv>()
     "/",
     describeRoute({
       tags,
-      description: "Give a Discord account admin access to the instance",
+      description: "Give a Discord account access to the instance, as an admin or a viewer",
       responses: {
         201: {
           description: "Created",
@@ -92,9 +98,12 @@ const userController = new Hono<AuthEnv>()
     ...activity("user.add"),
     validator("json", AddUserSchema),
     async (c) => {
-      const { id } = c.req.valid("json");
-      const user = await UserService.addAdmin(id);
-      c.set("activity", { target: { id: user.id, name: ActivityService.userName(user) } });
+      const { id, role } = c.req.valid("json");
+      const user = await UserService.addMember(id, role);
+      c.set("activity", {
+        target: { id: user.id, name: ActivityService.userName(user) },
+        details: { role },
+      });
 
       return c.json(user, 201);
     },
@@ -104,7 +113,7 @@ const userController = new Hono<AuthEnv>()
     describeRoute({
       tags,
       description:
-        "Give admin access to the members of the bot's Discord team who cannot log in yet. Members with the admin or developer role who accepted their invitation are added, nobody is removed",
+        "Give access to the members of the bot's Discord team who cannot log in yet. Members who accepted their invitation are added: admins and developers as admins, read-only members as viewers. Nobody is removed and the role of a member who can already log in stays the same",
       responses: {
         200: {
           description: "The members who were added",
@@ -140,7 +149,12 @@ const userController = new Hono<AuthEnv>()
     async (c) => {
       const users = await UserService.addDiscordTeam();
       c.set("activity", {
-        details: { added: users.map((user) => ActivityService.userName(user)) },
+        details: {
+          added: users.map((user) => ActivityService.userName(user)),
+          viewers: users
+            .filter(({ role }) => role === "VIEWER")
+            .map((user) => ActivityService.userName(user)),
+        },
       });
 
       return c.json(users);
@@ -150,7 +164,7 @@ const userController = new Hono<AuthEnv>()
     "/:id",
     describeRoute({
       tags,
-      description: "Remove the access of an admin",
+      description: "Remove the access of an admin or a viewer",
       responses: {
         204: { description: "No Content" },
         400: {
@@ -170,17 +184,58 @@ const userController = new Hono<AuthEnv>()
     validator("param", UserIdParamSchema),
     async (c) => {
       const { id } = c.req.valid("param");
-      const user = await UserService.removeAdmin(id);
+      const user = await UserService.removeMember(id);
       c.set("activity", { target: { id, name: ActivityService.userName(user) } });
 
       return c.body(null, 204);
+    },
+  )
+  .put(
+    "/:id/role",
+    describeRoute({
+      tags,
+      description: "Make a member an admin or a viewer",
+      responses: {
+        200: {
+          description: "OK",
+          content: {
+            "application/json": { schema: resolver(UserSchema) },
+          },
+        },
+        400: {
+          description: "Bad Request",
+          content: {
+            "application/json": {
+              schema: resolver(ApiErrorSchema),
+              example: { message: "The owner keeps their role, hand the instance over instead" },
+            },
+          },
+        },
+        404: notFound,
+      },
+    }),
+    ...ownerOnly,
+    ...activity("user.role"),
+    validator("param", UserIdParamSchema),
+    validator("json", UpdateUserRoleSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const { role } = c.req.valid("json");
+      const { user, previousRole } = await UserService.changeRole(id, role);
+      c.set("activity", {
+        target: { id, name: ActivityService.userName(user) },
+        details: { from: previousRole, to: user.role },
+      });
+
+      return c.json(user);
     },
   )
   .post(
     "/:id/ownership",
     describeRoute({
       tags,
-      description: "Make an admin the owner of the instance. The current owner becomes an admin",
+      description:
+        "Make an admin the owner of the instance. The current owner becomes an admin. A viewer has to be made an admin first",
       responses: {
         200: {
           description: "OK",
@@ -193,7 +248,12 @@ const userController = new Hono<AuthEnv>()
           content: {
             "application/json": {
               schema: resolver(ApiErrorSchema),
-              example: { message: "This user is already the owner" },
+              examples: {
+                Owner: { value: { message: "This user is already the owner" } },
+                Viewer: {
+                  value: { message: "Make this viewer an admin before handing the instance over" },
+                },
+              },
             },
           },
         },
@@ -203,7 +263,10 @@ const userController = new Hono<AuthEnv>()
           content: {
             "application/json": {
               schema: resolver(ApiErrorSchema),
-              example: { message: "You are no longer the owner" },
+              examples: {
+                Owner: { value: { message: "You are no longer the owner" } },
+                Member: { value: { message: "This member is no longer an admin" } },
+              },
             },
           },
         },

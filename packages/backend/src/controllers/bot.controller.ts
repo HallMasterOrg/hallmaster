@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 
 import activity from "#middlewares/activity.middleware";
-import authMiddlewares from "#middlewares/auth.middlware";
+import authMiddlewares, { adminOnly } from "#middlewares/auth.middlware";
 import validator from "#middlewares/validator.middleware";
 import {
   BotDiscordProfileSchema,
@@ -13,7 +13,7 @@ import {
   WebhookStatusSchema,
   WebhookTokenSchema,
 } from "#schemas/bot.schema";
-import { EnvironmentSchema } from "#schemas/environment.schema";
+import { EnvironmentSchema, EnvironmentViewSchema } from "#schemas/environment.schema";
 import { ApiErrorSchema } from "#schemas/error.schema";
 import { HealthcheckSchema, HealthcheckSettingsSchema } from "#schemas/healthcheck.schema";
 import {
@@ -70,6 +70,7 @@ const botController = new Hono()
         },
       },
     }),
+    ...adminOnly,
     ...activity("bot.register"),
     validator("json", CreateBotSchema),
     async (c) => {
@@ -140,6 +141,7 @@ const botController = new Hono()
         },
       },
     }),
+    ...adminOnly,
     ...activity("bot.token"),
     validator("json", CreateBotSchema),
     async (c) => {
@@ -172,6 +174,7 @@ const botController = new Hono()
         },
       },
     }),
+    ...adminOnly,
     ...activity("bot.remove"),
     async (c) => {
       const bot = await BotService.delete();
@@ -341,6 +344,7 @@ const botController = new Hono()
         },
       },
     }),
+    ...adminOnly,
     ...activity("bot.image"),
     validator("json", ContainerImageSchema),
     async (c) => {
@@ -383,6 +387,7 @@ const botController = new Hono()
         },
       },
     }),
+    ...adminOnly,
     ...activity("bot.image"),
     validator("json", ContainerImageSchema),
     async (c) => {
@@ -397,12 +402,13 @@ const botController = new Hono()
     "/environment",
     describeRoute({
       tags,
-      description: "Get the environment variables of the bot",
+      description:
+        "Get the environment variables of the bot. Viewers only get the names, with null values",
       responses: {
         200: {
           description: "OK",
           content: {
-            "application/json": { schema: resolver(EnvironmentSchema) },
+            "application/json": { schema: resolver(EnvironmentViewSchema) },
           },
         },
         404: {
@@ -417,7 +423,7 @@ const botController = new Hono()
       },
     }),
     async (c) => {
-      const environment = await BotService.getEnvironment();
+      const environment = await BotService.getEnvironment(c.get("user").role);
 
       return c.json(environment, 200);
     },
@@ -458,6 +464,7 @@ const botController = new Hono()
         },
       },
     }),
+    ...adminOnly,
     ...activity("bot.environment"),
     validator("json", EnvironmentSchema),
     async (c) => {
@@ -521,6 +528,7 @@ const botController = new Hono()
         },
       },
     }),
+    ...adminOnly,
     ...activity("webhook.token"),
     async (c) => {
       const token = await BotService.regenerateWebhookToken();
@@ -602,6 +610,7 @@ const botController = new Hono()
         },
       },
     }),
+    ...adminOnly,
     ...activity("bot.resources"),
     validator("json", ResourceLimitsSchema),
     async (c) => {
@@ -623,7 +632,7 @@ const botController = new Hono()
     describeRoute({
       tags,
       description:
-        "Get the healthcheck given to the clusters, the image's own HEALTHCHECK and how a deployment waits for a cluster to be ready",
+        "Get the healthcheck given to the clusters, the image's own HEALTHCHECK and how a deployment waits for a cluster to be ready. Viewers get no command text, only where the healthcheck comes from",
       responses: {
         200: {
           description: "OK",
@@ -652,7 +661,7 @@ const botController = new Hono()
       },
     }),
     async (c) => {
-      const healthcheck = await HealthcheckService.get();
+      const healthcheck = await HealthcheckService.get(c.get("user").role);
 
       return c.json(healthcheck, 200);
     },
@@ -702,6 +711,7 @@ const botController = new Hono()
         },
       },
     }),
+    ...adminOnly,
     ...activity("bot.healthcheck"),
     validator("json", HealthcheckSettingsSchema),
     async (c) => {

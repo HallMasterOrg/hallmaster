@@ -1,7 +1,7 @@
 import z from "zod";
 
 import { ClusterIdSchema } from "./cluster.schema";
-import { UserIdSchema } from "./user.schema";
+import { MemberRoleSchema, UserIdSchema, UserRoleSchema } from "./user.schema";
 
 export const ActivityGroupSchema = z
   .enum(["clusters", "deploys", "settings", "team", "sign-ins"])
@@ -89,10 +89,23 @@ export const ACTIVITIES = {
     details: z.object({ enabled: z.boolean(), globalLimit: z.number().int() }),
   },
   "proxy.upgrade": { group: "settings", details: ImageDetailsSchema },
-  "user.add": { group: "team", details: NoDetailsSchema },
+  "user.add": {
+    group: "team",
+    details: z.object({ role: MemberRoleSchema.default("ADMIN") }),
+  },
+  "user.role": {
+    group: "team",
+    details: z.object({ from: UserRoleSchema, to: UserRoleSchema }),
+  },
   "user.remove": { group: "team", details: NoDetailsSchema },
   "user.ownership": { group: "team", details: NoDetailsSchema },
-  "user.team-sync": { group: "team", details: z.object({ added: NamesSchema }) },
+  "user.team-sync": {
+    group: "team",
+    details: z.object({
+      added: NamesSchema.meta({ description: "Every member added" }),
+      viewers: NamesSchema.default([]).meta({ description: "Members added as viewers" }),
+    }),
+  },
   "auth.login": { group: "sign-ins", details: NoDetailsSchema },
 } as const satisfies Record<string, { group: ActivityGroup; details: z.ZodObject }>;
 

@@ -17,6 +17,7 @@ import {
   READ_ONLY_TEAMMATE,
   RECOMMENDED_SHARDS,
   STRANGER,
+  VIEWER,
   WEBHOOK,
   TEAMMATE,
 } from "./fixtures";
@@ -79,7 +80,7 @@ async function waitUntilUp(name: string, url: string, child: ChildProcess) {
   throw new Error(`${name} did not answer on ${url} within 60 s, see .logs/${name}.log`);
 }
 
-const DISCORD_USERS = new Map([OWNER, STRANGER].map((user) => [user.id, user]));
+const DISCORD_USERS = new Map([OWNER, STRANGER, VIEWER].map((user) => [user.id, user]));
 const CLIENT_CREDENTIALS = Buffer.from(`${DISCORD_CLIENT.id}:${DISCORD_CLIENT.secret}`);
 
 const webhookMessages: unknown[] = [];
