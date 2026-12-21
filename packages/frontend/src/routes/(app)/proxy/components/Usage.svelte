@@ -4,7 +4,7 @@
   import { getProxy } from "#lib/remotes/proxy.remote.ts";
   import toaster from "#lib/utils/toaster.ts";
 
-  let { apiUrl, variable } = $derived(await getProxy());
+  let { variable } = $derived(await getProxy());
 
   let libraries = $derived([
     {
@@ -31,10 +31,7 @@
 </script>
 
 <p class="text-sm">
-  Every cluster gets
-  <code class="code">{variable}={apiUrl}</code>
-  when the proxy is on. Keep Discord as the fallback: the clusters deployed while the proxy is off don't
-  get the variable, and bots that leave it unused keep calling Discord directly.
+  Every cluster gets <code class="code">{variable}</code> when the proxy is on.
 </p>
 
 <div class="overflow-hidden rounded-container border border-surface-200-800">

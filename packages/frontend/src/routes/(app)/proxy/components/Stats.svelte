@@ -27,11 +27,38 @@
   });
 
   const levels = {
-    normal: { label: "Normal", class: "text-success-600-400", bar: "bg-success-500" },
-    warning: { label: "Watch out", class: "text-warning-600-400", bar: "bg-warning-500" },
-    slowdown: { label: "Slowing down", class: "text-warning-600-400", bar: "bg-warning-500" },
-    stopped: { label: "Requests held", class: "text-error-600-400", bar: "bg-error-500" },
+    normal: {
+      label: "Low",
+      class: "text-success-600-400",
+      bar: "bg-success-500",
+      advice: undefined,
+    },
+    warning: {
+      label: "Rising",
+      class: "text-warning-600-400",
+      bar: "bg-warning-500",
+      advice: "Check the refused requests in the routes below",
+    },
+    slowdown: {
+      label: "High",
+      class: "text-warning-600-400",
+      bar: "bg-warning-500",
+      advice: "The proxy slows down the routes that keep failing",
+    },
+    stopped: {
+      label: "Critical",
+      class: "text-error-600-400",
+      bar: "bg-error-500",
+      advice: "The proxy holds the requests until the risk goes down",
+    },
   };
+
+  const statusColors: Record<string, string> = {
+    "2xx": "bg-success-500",
+    "4xx": "bg-warning-500",
+    "5xx": "bg-error-500",
+  };
+  const statusColor = (status: string) => statusColors[status] ?? "bg-surface-400-600";
 
   const number = new Intl.NumberFormat();
   const precise = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
@@ -130,19 +157,19 @@
     <div class="flex flex-wrap items-baseline justify-between gap-2">
       <p class="flex items-center gap-1.5 text-sm font-bold">
         <ShieldAlertIcon class="size-elem-sm text-surface-700-300" />
-        Invalid requests
-        <span class="text-xs font-normal text-surface-700-300">
-          401, 403 and 429 over the last {formatDuration(current.invalid.windowSeconds * 1_000)}
+        Ban risk
+        <span class="text-xs font-normal text-surface-700-300 tabular-nums">
+          {count(current.invalid.window)} request{current.invalid.window === 1 ? "" : "s"} refused by
+          Discord in the last {formatDuration(current.invalid.windowSeconds * 1_000)}
         </span>
       </p>
-      <p class={["text-sm tabular-nums", level.class]}>
-        {count(current.invalid.window)} / {count(current.invalid.limit)} · {level.label}
-      </p>
+      <p class={["text-sm", level.class]}>{level.label}</p>
     </div>
     <div
       class="h-2 overflow-hidden rounded-full bg-surface-200-800"
       role="meter"
-      aria-label="Invalid requests before Cloudflare bans the IP"
+      aria-label="Ban risk"
+      aria-valuetext={level.label}
       aria-valuemin={0}
       aria-valuemax={current.invalid.limit}
       aria-valuenow={current.invalid.window}
@@ -152,10 +179,9 @@
         style:width={`${Math.min(invalidShare, 1) * 100}%`}
       ></div>
     </div>
-    <p class="text-xs text-surface-700-300">
-      Cloudflare bans the IP for an hour past {count(current.invalid.limit)}. From 75% the proxy
-      slows the failing routes down, from 95% it answers every request itself except interactions.
-    </p>
+    {#if level.advice}
+      <p class="text-xs text-surface-700-300">{level.advice}</p>
+    {/if}
   </div>
 
   <div
@@ -248,12 +274,7 @@
       <div class="flex h-3 gap-0.5 overflow-hidden rounded-full">
         {#each responses as [status, value] (status)}
           <div
-            class={[
-              status === "2xx" && "bg-success-500",
-              status === "4xx" && "bg-warning-500",
-              status === "5xx" && "bg-error-500",
-              !["2xx", "4xx", "5xx"].includes(status) && "bg-surface-400-600",
-            ]}
+            class={statusColor(status)}
             style:width={`${(value / responsesTotal) * 100}%`}
             title={`${status}: ${count(value)}`}
           ></div>
@@ -261,7 +282,11 @@
       </div>
       <ul class="flex flex-wrap gap-x-4 text-xs text-surface-700-300 tabular-nums">
         {#each responses as [status, value] (status)}
-          <li>{status} · {count(value)}</li>
+          <li class="flex items-center gap-1.5">
+            <span class={["size-2 rounded-full", statusColor(status)]}></span>
+            {status}
+            <span class="text-surface-950-50">{count(value)}</span>
+          </li>
         {/each}
       </ul>
     </div>
@@ -275,7 +300,7 @@
           <th>Route</th>
           <th class="text-right">Requests</th>
           <th class="text-right">429</th>
-          <th class="text-right">Invalid</th>
+          <th class="text-right">Refused</th>
           <th class="text-right">Blocked</th>
           <th class="text-right">Errors</th>
           <th class="text-right">Avg wait</th>

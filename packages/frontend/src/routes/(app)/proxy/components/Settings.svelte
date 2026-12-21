@@ -21,7 +21,8 @@
   const proxy = getProxy();
 
   let current = $derived(await proxy);
-  let limit = $derived(current.globalLimit);
+  let savedLimit = $derived(current.globalLimit);
+  let limit = $derived(savedLimit);
   let busy = $derived(!!updateProxy.pending || !!upgradeProxy.pending);
   let pending = $derived(current.clusters.total - current.clusters.proxied);
   let behind = $derived(current.enabled ? pending : current.clusters.proxied);
@@ -35,11 +36,10 @@
   } satisfies Record<ProxyState, unknown>;
 
   let state = $derived(states[current.state]);
+  let starting = $derived(current.state === "STARTING");
 
   $effect(() => {
-    if (current.state !== "STARTING") return;
-
-    const interval = setInterval(() => proxy.refresh(), 2_000);
+    const interval = setInterval(() => proxy.refresh(), starting ? 2_000 : 5_000);
 
     return () => clearInterval(interval);
   });
@@ -81,8 +81,7 @@
   </Switch>
 
   <p class={["flex items-center gap-1.5 text-sm", state.class]} role="status">
-    {const Icon = state.icon}
-    <Icon class={["size-elem-sm", current.state === "STARTING" && "animate-spin"]} />
+    <state.icon class={["size-elem-sm", starting && "animate-spin"]} />
     {state.label}
     {#if current.startedAt}
       <span class="text-xs text-surface-700-300">
@@ -138,7 +137,6 @@
     {current.clusters.proxied} of {current.clusters.total} cluster{current.clusters.total === 1
       ? ""
       : "s"} deployed through the proxy
-    <span class="font-mono">· {current.image}</span>
   </p>
 
   {#if current.state !== "MISSING"}
