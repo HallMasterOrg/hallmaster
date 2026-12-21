@@ -9,6 +9,7 @@ import BotService from "#services/bot.service";
 import ClusterService from "#services/cluster.service";
 import DiscordService from "#services/discord.service";
 import DockerService from "#services/docker.service";
+import ShardRecommendationService from "#services/shard-recommendation.service";
 
 vi.mock("#repositories/bot.repository", () => ({
   default: {
@@ -58,8 +59,16 @@ vi.mock("#services/docker.service", () => ({
   },
 }));
 
+vi.mock("#services/shard-recommendation.service", () => ({
+  default: {
+    forget: vi.fn(),
+    remember: vi.fn(),
+  },
+}));
+
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(DiscordService.getGatewayBot).mockResolvedValue({ shards: 1 });
   vi.mocked(ContainerImageRepository.create).mockImplementation((data) => Promise.resolve(data));
   vi.mocked(ContainerImageRepository.update).mockImplementation((data) => Promise.resolve(data));
 });
@@ -90,6 +99,10 @@ describe("container image update", () => {
       tag: "1.0",
       username: "deployer",
       password: "secret",
+      memoryLimitMb: null,
+      cpuLimit: null,
+      healthcheckCommand: null,
+      healthcheckStartPeriodSeconds: 60,
     });
   });
 
@@ -215,18 +228,24 @@ describe("webhook token", () => {
 });
 
 describe("recommended shards", () => {
-  it("returns the number of shards recommended by Discord", async () => {
-    vi.mocked(BotRepository.findFirstToken).mockResolvedValue({ token: "token" });
+  it("keeps the recommendation read while checking a new token", async () => {
+    vi.mocked(BotRepository.findFirstId).mockResolvedValue({ id: "42" });
+    vi.mocked(BotRepository.updateToken).mockResolvedValue({ id: "42", totalShards: 2 });
     vi.mocked(DiscordService.getGatewayBot).mockResolvedValue({ shards: 4 });
 
-    expect(await BotService.recommendedShards()).toEqual({ shards: 4 });
-    expect(DiscordService.getGatewayBot).toHaveBeenCalledWith("token");
+    await BotService.update({ token: "new.token" });
+
+    expect(DiscordService.getGatewayBot).toHaveBeenCalledOnce();
+    expect(ShardRecommendationService.remember).toHaveBeenCalledWith("new.token", 4);
   });
 
-  it("rejects the request when no bot is registered", async () => {
-    vi.mocked(BotRepository.findFirstToken).mockResolvedValue(null);
+  it("forgets the recommendation of a deleted bot", async () => {
+    vi.mocked(BotRepository.findFirstId).mockResolvedValue({ id: "42" });
+    vi.mocked(BotRepository.delete).mockResolvedValue({ id: "42", totalShards: 2 });
 
-    await expect(BotService.recommendedShards()).rejects.toMatchObject({ status: 404 });
+    await BotService.delete();
+
+    expect(ShardRecommendationService.forget).toHaveBeenCalledOnce();
   });
 });
 
@@ -319,6 +338,10 @@ describe("bot removed while it is being changed", () => {
       tag: "alpine",
       username: null,
       password: null,
+      memoryLimitMb: null,
+      cpuLimit: null,
+      healthcheckCommand: null,
+      healthcheckStartPeriodSeconds: 60,
     });
     vi.mocked(ContainerImageRepository.update).mockResolvedValue(null);
 

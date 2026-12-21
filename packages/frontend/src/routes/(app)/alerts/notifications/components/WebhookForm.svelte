@@ -33,6 +33,10 @@
       label: "Failed deploy",
       description: "A cluster was not ready after a deployment",
     },
+    MORE_SHARDS_RECOMMENDED: {
+      label: "More shards recommended",
+      description: "Discord recommends more shards than the bot runs",
+    },
   };
 
   fields.set(

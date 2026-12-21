@@ -1,6 +1,11 @@
 import z from "zod";
 
-export const RESERVED_ENVIRONMENT_KEYS = ["DISCORD_BOT_TOKEN", "TOTAL_SHARDS", "SHARD_ID_LIST"];
+export const RESERVED_ENVIRONMENT_KEYS = [
+  "DISCORD_BOT_TOKEN",
+  "TOTAL_SHARDS",
+  "SHARD_ID_LIST",
+  "DISCORD_API_URL",
+];
 
 export const EnvironmentVariableSchema = z.object({
   key: z

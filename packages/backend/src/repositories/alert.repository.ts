@@ -15,12 +15,30 @@ export default class AlertRepository {
     data: Pick<Alert, "botId" | "clusterId" | "kind" | "message" | "startedAt"> &
       Partial<Pick<Alert, "resolvedAt">>,
   ) {
-    return prisma.alert.create({ data, select: this.DEFAULT_SELECT });
+    const cluster =
+      data.clusterId === null
+        ? null
+        : await prisma.cluster.findUnique({
+            where: { botId_id: { botId: data.botId, id: data.clusterId } },
+            select: { shardIds: true },
+          });
+
+    return prisma.alert.create({
+      data: { ...data, shardIds: cluster?.shardIds ?? [] },
+      select: this.DEFAULT_SELECT,
+    });
   }
 
   public static async findManyActive(botId: Alert["botId"], clusterId?: Alert["clusterId"]) {
     return prisma.alert.findMany({
       where: { botId, clusterId, resolvedAt: null },
+      select: this.DEFAULT_SELECT,
+    });
+  }
+
+  public static async findFirstActiveByKind(botId: Alert["botId"], kind: Alert["kind"]) {
+    return prisma.alert.findFirst({
+      where: { botId, kind, resolvedAt: null },
       select: this.DEFAULT_SELECT,
     });
   }
@@ -37,6 +55,14 @@ export default class AlertRepository {
       select: this.DEFAULT_SELECT,
       orderBy: [{ resolvedAt: { sort: "desc", nulls: "first" } }, { startedAt: "desc" }],
       take: limit,
+    });
+  }
+
+  public static async findManyOutline(botId: Alert["botId"], since: Date) {
+    return prisma.alert.findMany({
+      where: { botId, OR: [{ resolvedAt: null }, { resolvedAt: { gte: since } }] },
+      select: { clusterId: true, kind: true, shardIds: true, startedAt: true, resolvedAt: true },
+      orderBy: { startedAt: "asc" },
     });
   }
 

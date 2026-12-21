@@ -13,8 +13,8 @@
 </script>
 
 {#snippet actionRow(layout?: LayoutManager, editable = false)}
-  <div class="flex min-h-8 items-center justify-between">
-    <RecommendedShards />
+  <div class="flex min-h-8 flex-wrap items-center justify-between gap-2">
+    <RecommendedShards {layout} {editable} />
     {#if editable}
       <Actions {layout} />
     {/if}

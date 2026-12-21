@@ -33,8 +33,10 @@ const VIEWER_READS = [
   "GET /api/bot",
   "GET /api/bot/container-image",
   "GET /api/bot/environment",
+  "GET /api/bot/healthcheck",
   "GET /api/bot/profile",
   "GET /api/bot/recommended-shards",
+  "GET /api/bot/resources",
   "GET /api/bot/webhook",
   "GET /api/clusters",
   "GET /api/clusters/outdated",
@@ -46,6 +48,11 @@ const VIEWER_READS = [
   "GET /api/clusters/{id}/logs/sse",
   "GET /api/clusters/{id}/stats",
   "GET /api/clusters/{id}/stats/sse",
+  "GET /api/deployments",
+  "GET /api/deployments/settings",
+  "GET /api/proxy",
+  "GET /api/proxy/stats",
+  "GET /api/status-page",
   "GET /api/users",
 ];
 
@@ -132,6 +139,13 @@ describe("viewer permissions", () => {
         "POST /api/clusters/redeploy",
         "POST /api/clusters/{id}/{action}",
         "PUT /api/users/{id}/role",
+        "POST /api/deployments/{id}/rollback",
+        "PUT /api/deployments/settings",
+        "PUT /api/bot/resources",
+        "PUT /api/bot/healthcheck",
+        "PUT /api/status-page",
+        "PUT /api/proxy",
+        "POST /api/proxy/upgrade",
       ]),
     );
   });
