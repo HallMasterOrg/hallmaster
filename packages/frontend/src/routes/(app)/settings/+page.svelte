@@ -1,5 +1,13 @@
 <script lang="ts">
-  import { BracesIcon, ContainerIcon, VariableIcon, WebhookIcon } from "@lucide/svelte";
+  import {
+    ActivityIcon,
+    BracesIcon,
+    ContainerIcon,
+    GaugeIcon,
+    HeartPulseIcon,
+    VariableIcon,
+    WebhookIcon,
+  } from "@lucide/svelte";
   import { Switch } from "@skeletonlabs/skeleton-svelte";
   import { slide } from "svelte/transition";
 
@@ -11,7 +19,10 @@
   import toastError from "#lib/utils/toastError.ts";
 
   import EnvironmentVariables from "./components/EnvironmentVariables.svelte";
+  import Healthcheck from "./components/Healthcheck.svelte";
   import RedeployClusters from "./components/RedeployClusters.svelte";
+  import Resources from "./components/Resources.svelte";
+  import StatusPage from "./components/StatusPage.svelte";
   import WebhookToken from "./components/WebhookToken.svelte";
 
   const needsRedeploy = (title: string) => ({
@@ -163,12 +174,54 @@
   </svelte:boundary>
 </Section>
 
+<Section title="Resources" icon={GaugeIcon} hint="Memory and CPU each cluster can use">
+  <svelte:boundary>
+    <Resources />
+
+    {#snippet pending()}
+      <div class="h-20 placeholder animate-pulse"></div>
+    {/snippet}
+
+    {#snippet failed(error, reset)}
+      <BoundaryFailed {error} {reset} />
+    {/snippet}
+  </svelte:boundary>
+</Section>
+
+<Section title="Healthcheck" icon={HeartPulseIcon} hint="When a deployed cluster counts as ready">
+  <svelte:boundary>
+    <Healthcheck />
+
+    {#snippet pending()}
+      <div class="h-28 placeholder animate-pulse"></div>
+    {/snippet}
+
+    {#snippet failed(error, reset)}
+      <BoundaryFailed {error} {reset} />
+    {/snippet}
+  </svelte:boundary>
+</Section>
+
 <Section title="CI deploys" icon={WebhookIcon} hint="Deploy a new image tag from your CI">
   <svelte:boundary>
     <WebhookToken />
 
     {#snippet pending()}
       <div class="h-10 placeholder animate-pulse"></div>
+    {/snippet}
+
+    {#snippet failed(error, reset)}
+      <BoundaryFailed {error} {reset} />
+    {/snippet}
+  </svelte:boundary>
+</Section>
+
+<Section title="Status page" icon={ActivityIcon} hint="A public page for your bot's users">
+  <svelte:boundary>
+    <StatusPage />
+
+    {#snippet pending()}
+      <div class="h-40 placeholder animate-pulse"></div>
     {/snippet}
 
     {#snippet failed(error, reset)}

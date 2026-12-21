@@ -3,6 +3,8 @@ import {
   ContainerImageSchema,
   CreateBotSchema,
   EnvironmentSchema,
+  HealthcheckSettingsSchema,
+  ResourceLimitsSchema,
   UpdateClustersSchema,
 } from "@hallmaster/backend/schemas";
 import { isHttpError, redirect } from "@sveltejs/kit";
@@ -86,3 +88,44 @@ export const generateWebhookToken = command(async () => {
 
   return token;
 });
+
+export const getResources = query(async () => unwrap(api().bot.resources.$get(), botRequired));
+
+const limits = ResourceLimitsSchema.shape;
+
+export const updateResources = form(
+  ResourceLimitsSchema.extend({
+    memoryLimitMb: limits.memoryLimitMb.unwrap().optional(),
+    cpuLimit: limits.cpuLimit.unwrap().optional(),
+  }),
+  async ({ memoryLimitMb = null, cpuLimit = null }) => {
+    const { failed, ...resources } = await unwrap(
+      api().bot.resources.$put({ json: { memoryLimitMb, cpuLimit } }),
+      botRequired,
+    );
+    getResources().set(resources);
+
+    return failed;
+  },
+);
+
+export const getHealthcheck = query(async () => unwrap(api().bot.healthcheck.$get(), botRequired));
+
+const healthcheck = HealthcheckSettingsSchema.shape;
+
+export const updateHealthcheck = form(
+  HealthcheckSettingsSchema.extend({
+    command: healthcheck.command.unwrap(),
+    readyDelaySeconds: healthcheck.readyDelaySeconds.unwrap().optional(),
+    readyTimeoutSeconds: healthcheck.readyTimeoutSeconds.unwrap().optional(),
+  }),
+  async ({ readyDelaySeconds = null, readyTimeoutSeconds = null, ...json }) => {
+    getHealthcheck().set(
+      await unwrap(
+        api().bot.healthcheck.$put({ json: { ...json, readyDelaySeconds, readyTimeoutSeconds } }),
+        botRequired,
+      ),
+    );
+    await getOutdatedClusters().refresh();
+  },
+);

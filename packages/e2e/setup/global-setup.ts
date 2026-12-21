@@ -22,6 +22,7 @@ import {
 
 declare module "vitest" {
   export interface ProvidedContext {
+    apiURL: string;
     baseURL: string;
     discordURL: string;
   }
@@ -81,6 +82,7 @@ const CLIENT_CREDENTIALS = Buffer.from(`${DISCORD_CLIENT.id}:${DISCORD_CLIENT.se
 
 const webhookMessages: unknown[] = [];
 let botProfileStatus = 200;
+let recommendedShards = RECOMMENDED_SHARDS;
 
 function readText(request: IncomingMessage) {
   return new Promise<string>((resolve) => {
@@ -187,6 +189,11 @@ async function answerDiscord(request: IncomingMessage, response: ServerResponse)
     case "GET /test/webhook-messages":
       reply(200, webhookMessages);
       return;
+    case "PUT /test/recommended-shards":
+      ({ shards: recommendedShards } = JSON.parse(await readText(request)) as { shards: number });
+      response.writeHead(204);
+      response.end();
+      return;
     case "GET /api/v10/oauth2/applications/@me": {
       if (authorization !== `Bot ${BOT_TOKEN}`) {
         reply(401, { message: "401: Unauthorized", code: 0 });
@@ -215,7 +222,7 @@ async function answerDiscord(request: IncomingMessage, response: ServerResponse)
         return;
       }
 
-      reply(200, { url: "wss://gateway.discord.gg", shards: RECOMMENDED_SHARDS });
+      reply(200, { url: "wss://gateway.discord.gg", shards: recommendedShards });
       return;
     default:
       reply(404, { message: "404: Not Found", code: 0 });
@@ -279,7 +286,8 @@ export default async function setup(project: TestProject) {
     DISCORD_CLIENT_SECRET: DISCORD_CLIENT.secret,
     CLUSTER_READY_DELAY_SECONDS: "1",
   });
-  await waitUntilUp("backend", `http://127.0.0.1:${backendPort}/openapi.json`, backend);
+  const apiURL = `http://127.0.0.1:${backendPort}`;
+  await waitUntilUp("backend", `${apiURL}/openapi.json`, backend);
 
   const baseURL = `http://localhost:${frontendPort}`;
   const frontend = start("frontend", ["build"], frontendDir, {
@@ -288,10 +296,11 @@ export default async function setup(project: TestProject) {
     HOST: "127.0.0.1",
     PORT: String(frontendPort),
     ORIGIN: baseURL,
-    API_URL: `http://127.0.0.1:${backendPort}`,
+    API_URL: apiURL,
   });
   await waitUntilUp("frontend", `${baseURL}/login`, frontend);
 
+  project.provide("apiURL", apiURL);
   project.provide("baseURL", baseURL);
   project.provide("discordURL", discordURL);
 

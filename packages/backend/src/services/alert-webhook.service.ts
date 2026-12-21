@@ -35,13 +35,18 @@ const LABELS: Record<AlertKind, string> = {
   CRASH_LOOP: "crash loop",
   OOM_KILLED: "out of memory",
   DEPLOY_FAILED: "deploy failed",
+  MORE_SHARDS_RECOMMENDED: "more shards",
 };
 
-const RAISED: Record<AlertKind, { title: (cluster: string) => string; color: number }> = {
-  STOPPED: { title: (cluster) => `Cluster ${cluster} is down`, color: COLORS.down },
-  CRASH_LOOP: { title: (cluster) => `Cluster ${cluster} is in a crash loop`, color: COLORS.down },
-  OOM_KILLED: { title: (cluster) => `Cluster ${cluster} ran out of memory`, color: COLORS.warning },
-  DEPLOY_FAILED: { title: (cluster) => `Cluster ${cluster} failed to deploy`, color: COLORS.down },
+const RAISED: Record<AlertKind, { title: (subject: string) => string; color: number }> = {
+  STOPPED: { title: (subject) => `${subject} is down`, color: COLORS.down },
+  CRASH_LOOP: { title: (subject) => `${subject} is in a crash loop`, color: COLORS.down },
+  OOM_KILLED: { title: (subject) => `${subject} ran out of memory`, color: COLORS.warning },
+  DEPLOY_FAILED: { title: (subject) => `${subject} failed to deploy`, color: COLORS.down },
+  MORE_SHARDS_RECOMMENDED: {
+    title: () => "Discord recommends more shards",
+    color: COLORS.warning,
+  },
 };
 
 const DEFAULT_WEBHOOK: AlertWebhook = {
@@ -204,15 +209,15 @@ export default class AlertWebhookService {
     }
   }
 
-  private static clusterName(id: number) {
-    return String(id).padStart(2, "0");
+  private static subject(clusterId: NotifiedAlert["clusterId"]) {
+    return clusterId === null ? "Bot" : `Cluster ${String(clusterId).padStart(2, "0")}`;
   }
 
   private static raisedEmbed(alert: NotifiedAlert): DiscordEmbed {
     const { title, color } = RAISED[alert.kind];
 
     return {
-      title: title(this.clusterName(alert.clusterId)),
+      title: title(this.subject(alert.clusterId)),
       description: alert.message,
       color,
       timestamp: alert.startedAt.toISOString(),
@@ -226,7 +231,7 @@ export default class AlertWebhookService {
     return {
       embeds: [
         {
-          title: `Cluster ${this.clusterName(alert.clusterId)}: ${LABELS[alert.kind]} alert resolved`,
+          title: `${this.subject(alert.clusterId)}: ${LABELS[alert.kind]} alert resolved`,
           description: `Lasted ${this.formatDuration(resolvedAt.getTime() - alert.startedAt.getTime())}`,
           color: COLORS.resolved,
           timestamp: resolvedAt.toISOString(),

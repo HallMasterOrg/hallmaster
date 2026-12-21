@@ -13,7 +13,8 @@
   },
   "exports": {
     "./client": "./src/client.ts",
-    "./schemas": "./src/schemas/index.ts"
+    "./schemas": "./src/schemas/index.ts",
+    "./shards": "./src/lib/shards.ts"
   },
   "scripts": {
     "dev": "tsx watch src/index.ts",

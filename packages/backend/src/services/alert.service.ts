@@ -53,7 +53,11 @@ export default class AlertService {
     }
   }
 
-  private static toAlert({ startedAt, resolvedAt, ...alert }: Omit<AlertRow, "botId">): Alert {
+  private static toAlert({
+    startedAt,
+    resolvedAt,
+    ...alert
+  }: Omit<AlertRow, "botId" | "shardIds">): Alert {
     return {
       ...alert,
       startedAt: startedAt.toISOString(),
@@ -209,11 +213,41 @@ export default class AlertService {
       await AlertRepository.resolve(
         active
           .filter(
-            ({ kind, clusterId }) => kind === "DEPLOY_FAILED" && clusterIds.includes(clusterId),
+            ({ kind, clusterId }) =>
+              kind === "DEPLOY_FAILED" && clusterId !== null && clusterIds.includes(clusterId),
           )
           .map(({ id }) => id),
         new Date(),
       );
+    });
+  }
+
+  public static async shardsRecommended(recommended: number) {
+    return this.exclusive(async () => {
+      const bot = await BotRepository.findFirst();
+      if (bot === null) return;
+
+      const active = await AlertRepository.findFirstActiveByKind(bot.id, "MORE_SHARDS_RECOMMENDED");
+      const now = new Date();
+
+      if (bot.totalShards === 0 || recommended <= bot.totalShards) {
+        if (active !== null) await this.settle(bot.id, [active], now);
+        return;
+      }
+
+      const message = `Discord recommends ${recommended} shards, the bot runs ${bot.totalShards}`;
+
+      if (active === null) {
+        await this.raise({
+          botId: bot.id,
+          clusterId: null,
+          kind: "MORE_SHARDS_RECOMMENDED",
+          message,
+          startedAt: now,
+        });
+      } else if (active.message !== message) {
+        await AlertRepository.updateMessage(active.id, message);
+      }
     });
   }
 
@@ -276,7 +310,7 @@ export default class AlertService {
       const now = new Date();
 
       const orphans = active.filter(
-        ({ clusterId }) => !clusters.some(({ id }) => id === clusterId),
+        ({ clusterId }) => clusterId !== null && !clusters.some(({ id }) => id === clusterId),
       );
       const settled = await Promise.all(
         clusters.map((cluster) =>
