@@ -49,7 +49,7 @@ The backend settings:
 
 | Variable | Default | |
 |---|---|---|
-| `PROXY_IMAGE` | `ghcr.io/hallmasterorg/hallmaster-proxy:latest` | Image of the proxy |
+| `PROXY_IMAGE` | `ghcr.io/hallmasterorg/hallmaster-discord-proxy:latest` | Image of the proxy |
 | `PROXY_UPSTREAM_URL` | | Sends the proxy to a fake Discord, for development |
 | `PROXY_STATS_INTERVAL_SECONDS` | `5` | How often the backend reads the stats and checks the containers |
 
