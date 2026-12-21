@@ -10,7 +10,7 @@ import ProxyService from "#services/proxy.service";
 
 vi.mock("#lib/env", () => ({
   default: {
-    PROXY_IMAGE: "ghcr.io/hallmasterorg/hallmaster-proxy:latest",
+    PROXY_IMAGE: "ghcr.io/hallmasterorg/hallmaster-discord-proxy:latest",
     PROXY_STATS_INTERVAL_SECONDS: 5,
   },
 }));
@@ -212,7 +212,7 @@ describe("proxy container", () => {
 
     expect(DockerService.ensureNetwork).toHaveBeenCalledWith("hallmaster-proxy", expect.anything());
     expect(created("hallmaster-proxy")).toMatchObject({
-      Image: "ghcr.io/hallmasterorg/hallmaster-proxy:latest",
+      Image: "ghcr.io/hallmasterorg/hallmaster-discord-proxy:latest",
       Cmd: ["pause"],
       Healthcheck: { Test: ["NONE"] },
       HostConfig: {
@@ -238,12 +238,12 @@ describe("proxy container", () => {
 
     expect(DockerService.ensureImage).toHaveBeenCalledWith({
       serverName: "ghcr.io",
-      image: "hallmasterorg/hallmaster-proxy",
+      image: "hallmasterorg/hallmaster-discord-proxy",
       tag: "latest",
     });
     expect(created("hallmaster-proxy")).toBeUndefined();
     expect(created("hallmaster-proxy-9090")).toMatchObject({
-      Image: "ghcr.io/hallmasterorg/hallmaster-proxy:latest",
+      Image: "ghcr.io/hallmasterorg/hallmaster-discord-proxy:latest",
       Env: ["PROXY_ADMIN_TOKEN=admin-token", "PROXY_ADMIN_PORT=9090", "PROXY_GLOBAL_LIMIT=80"],
       HostConfig: {
         NetworkMode: "container:hallmaster-proxy",
@@ -437,14 +437,14 @@ describe("proxy settings", () => {
     givenSettings(true);
     vi.mocked(DockerService.pullImage).mockRejectedValue(
       new NotFoundException({
-        message: "Image ghcr.io/hallmasterorg/hallmaster-proxy:latest not found",
+        message: "Image ghcr.io/hallmasterorg/hallmaster-discord-proxy:latest not found",
       }),
     );
 
     await expect(ProxyService.upgrade()).rejects.toMatchObject({
       status: 424,
       message:
-        "The proxy image could not be pulled: Image ghcr.io/hallmasterorg/hallmaster-proxy:latest not found",
+        "The proxy image could not be pulled: Image ghcr.io/hallmasterorg/hallmaster-discord-proxy:latest not found",
     });
   });
 

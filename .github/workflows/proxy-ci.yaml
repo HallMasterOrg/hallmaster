@@ -93,11 +93,13 @@ jobs:
 
       - name: Lowercase the image name
         working-directory: .
-        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/hallmaster-proxy" >> "$GITHUB_ENV"
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/hallmaster-discord-proxy" >> "$GITHUB_ENV"
 
       - name: Extract Docker metadata
         id: meta
         uses: docker/metadata-action@v6
+        env:
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
         with:
           images: ${{ env.IMAGE }}
           tags: |
@@ -121,6 +123,7 @@ jobs:
           build-args: VERSION=${{ github.sha }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
           cache-from: type=gha,scope=proxy
           cache-to: type=gha,mode=max,scope=proxy
 
