@@ -28,15 +28,22 @@
 {/snippet}
 
 <svelte:boundary>
-  {const profile = await getBotProfile()}
+  {let profile = $derived(await getBotProfile())}
 
-  {@render component(profile)}
+  {#if profile}
+    {@render component(profile)}
+  {:else}
+    <div class="flex flex-col items-start gap-1 text-sm">
+      <p role="status">Invalid bot token</p>
+      <a class="anchor" href="/settings">Update bot token</a>
+    </div>
+  {/if}
 
   {#snippet pending()}
     {@render component()}
   {/snippet}
 
   {#snippet failed()}
-    {@render component()}
+    <p class="text-sm" role="status">Bot profile unavailable</p>
   {/snippet}
 </svelte:boundary>

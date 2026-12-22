@@ -84,6 +84,7 @@ const DISCORD_USERS = new Map([OWNER, STRANGER, VIEWER].map((user) => [user.id, 
 const CLIENT_CREDENTIALS = Buffer.from(`${DISCORD_CLIENT.id}:${DISCORD_CLIENT.secret}`);
 
 const webhookMessages: unknown[] = [];
+let botProfileStatus = 200;
 let recommendedShards = RECOMMENDED_SHARDS;
 
 function readText(request: IncomingMessage) {
@@ -132,6 +133,10 @@ async function answerDiscord(request: IncomingMessage, response: ServerResponse)
   }
 
   switch (`${request.method} ${route}`) {
+    case "POST /test/bot-profile-status":
+      botProfileStatus = Number(await readText(request));
+      reply(200, {});
+      return;
     case "GET /oauth2/authorize": {
       const callback = new URL(url.searchParams.get("redirect_uri") ?? "");
       callback.searchParams.set("code", discordUser(request)?.id ?? "");
@@ -156,6 +161,10 @@ async function answerDiscord(request: IncomingMessage, response: ServerResponse)
       return;
     }
     case "GET /api/v10/users/@me": {
+      if (authorization === `Bot ${BOT_TOKEN}` && botProfileStatus !== 200) {
+        reply(botProfileStatus, { message: "Unable to load bot profile" });
+        return;
+      }
       const user = authorization === `Bot ${BOT_TOKEN}` ? BOT_PROFILE : bearerUser(authorization);
       if (user === undefined) {
         reply(401, { message: "401: Unauthorized", code: 0 });
