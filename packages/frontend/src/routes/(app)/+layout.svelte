@@ -25,16 +25,16 @@
   const items = {
     "": [
       { label: "Clusters", icon: ContainerIcon, path: "/clusters" },
+      { label: "Deployments", icon: RocketIcon, path: "/deployments" },
       { label: "Statistics", icon: ChartAreaIcon, path: "/stats" },
+      { label: "Proxy", icon: WaypointsIcon, path: "/proxy" },
       { label: "Alerts", icon: BellIcon, path: "/alerts" },
     ],
     administration: [
       { label: "Layout", icon: LayoutDashboardIcon, path: "/layout" },
-      { label: "Deployments", icon: RocketIcon, path: "/deployments" },
-      { label: "Proxy", icon: WaypointsIcon, path: "/proxy" },
       { label: "Team", icon: Users, path: "/team" },
-      { label: "Settings", icon: SettingsIcon, path: "/settings" },
       { label: "Activity", icon: HistoryIcon, path: "/activity" },
+      { label: "Settings", icon: SettingsIcon, path: "/settings" },
     ],
   };
 </script>
