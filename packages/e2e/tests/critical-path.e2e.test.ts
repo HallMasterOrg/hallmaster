@@ -684,7 +684,7 @@ describe("deploy webhook", () => {
 });
 
 describe("proxy", () => {
-  const status = () => page.getByRole("status").textContent();
+  const status = () => page.getByRole("main").getByRole("status").textContent();
 
   it("runs the proxy once it is turned on and asks to redeploy the clusters", async () => {
     await page.goto("/proxy/settings");
