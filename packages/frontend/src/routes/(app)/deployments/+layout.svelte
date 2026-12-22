@@ -5,7 +5,7 @@
   let { children }: LayoutProps = $props();
 </script>
 
-{@render appbar(["Administration", "Deployments"])}
+{@render appbar(["Deployments"])}
 
 <main class="mx-auto flex max-w-4xl flex-col">
   {@render children()}

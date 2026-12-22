@@ -185,7 +185,7 @@ While a deployment runs, the clusters show as updating and the other actions on 
 
 ### History and rollback
 
-The Deployments page, under Administration, lists the last 100 deployments to the clusters: the CI webhook, the Redeploy clusters button, and the rollbacks. Each one shows its tag, its status, who started it, when, how long it took and why it failed. The last successful one is marked live: a failed deployment brings the clusters back to it. The live deployment is never pruned from the history.
+The Deployments page lists the last 100 deployments to the clusters: the CI webhook, the Redeploy clusters button, and the rollbacks. Each one shows its tag, its status, who started it, when, how long it took and why it failed. The last successful one is marked live: a failed deployment brings the clusters back to it. The live deployment is never pruned from the history.
 
 Roll back to an earlier successful deployment with its Roll back button. HallMaster redeploys its tag one cluster at a time, pulling it with the saved credentials when it is not on the machine anymore, and saves the tag once every cluster runs it. A rollback is refused when:
 

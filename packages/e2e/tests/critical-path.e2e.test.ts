@@ -702,7 +702,10 @@ describe("proxy", () => {
     await limit.fill("120");
     await page.getByRole("button", { name: "Save the global limit" }).click();
 
-    await page.getByRole("link", { name: "Activity" }).click();
+    await page
+      .getByRole("navigation", { name: "Proxy" })
+      .getByRole("link", { name: "Activity" })
+      .click();
     await expect.poll(() => page.getByText("max 120/s").count(), { timeout: 15_000 }).toBe(1);
     await expect.poll(status).toContain("Running");
   });

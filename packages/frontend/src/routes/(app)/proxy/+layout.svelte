@@ -14,7 +14,7 @@
   ];
 </script>
 
-{@render appbar(["Administration", "Proxy"])}
+{@render appbar(["Proxy"])}
 
 <main class="mx-auto flex max-w-4xl flex-col gap-4">
   <PageTabs label="Proxy" {tabs} />
