@@ -58,6 +58,7 @@ const saved = {
   cpuLimit: null,
   healthcheckCommand: null,
   healthcheckStartPeriodSeconds: 60,
+  networks: [],
 };
 
 const user = { id: "111111111111111111", username: "a1ex", displayName: "A1ex" };

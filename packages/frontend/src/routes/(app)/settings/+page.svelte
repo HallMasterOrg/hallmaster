@@ -5,6 +5,7 @@
     ContainerIcon,
     GaugeIcon,
     HeartPulseIcon,
+    NetworkIcon,
     VariableIcon,
     WebhookIcon,
   } from "@lucide/svelte";
@@ -23,6 +24,7 @@
   import EnvironmentNames from "./components/EnvironmentNames.svelte";
   import EnvironmentVariables from "./components/EnvironmentVariables.svelte";
   import Healthcheck from "./components/Healthcheck.svelte";
+  import Networks from "./components/Networks.svelte";
   import RedeployClusters from "./components/RedeployClusters.svelte";
   import Resources from "./components/Resources.svelte";
   import StatusPage from "./components/StatusPage.svelte";
@@ -181,6 +183,20 @@
     {:else}
       <EnvironmentNames />
     {/if}
+
+    {#snippet pending()}
+      <div class="h-20 placeholder animate-pulse"></div>
+    {/snippet}
+
+    {#snippet failed(error, reset)}
+      <BoundaryFailed {error} {reset} />
+    {/snippet}
+  </svelte:boundary>
+</Section>
+
+<Section title="Networks" icon={NetworkIcon} hint="Docker networks every cluster joins">
+  <svelte:boundary>
+    <Networks {editable} />
 
     {#snippet pending()}
       <div class="h-20 placeholder animate-pulse"></div>

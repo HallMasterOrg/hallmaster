@@ -60,6 +60,8 @@ model ContainerImage {
   readyDelaySeconds             Int?    @map("ready_delay_seconds")
   readyTimeoutSeconds           Int?    @map("ready_timeout_seconds")
 
+  networks String[] @default([])
+
   @@map("container_image")
 }
 

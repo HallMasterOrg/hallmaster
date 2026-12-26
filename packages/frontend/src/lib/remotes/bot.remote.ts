@@ -1,5 +1,6 @@
 import { command, form, query } from "$app/server";
 import {
+  ClusterNetworksSchema,
   ContainerImageSchema,
   CreateBotSchema,
   EnvironmentSchema,
@@ -108,6 +109,13 @@ export const updateResources = form(
     return failed;
   },
 );
+
+export const getNetworks = query(async () => unwrap(api().bot.networks.$get(), botRequired));
+
+export const updateNetworks = form(ClusterNetworksSchema.partial(), async ({ networks = [] }) => {
+  getNetworks().set(await unwrap(api().bot.networks.$put({ json: { networks } }), botRequired));
+  await getOutdatedClusters().refresh();
+});
 
 export const getHealthcheck = query(async () => unwrap(api().bot.healthcheck.$get(), botRequired));
 

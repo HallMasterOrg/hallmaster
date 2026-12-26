@@ -71,6 +71,12 @@ export const ACTIVITIES = {
       failed: ClusterIdsSchema.meta({ description: "Clusters Docker refused the limits on" }),
     }),
   },
+  "bot.networks": {
+    group: "settings",
+    details: z.object({
+      networks: NamesSchema.meta({ description: "Docker networks the clusters now join" }),
+    }),
+  },
   "bot.healthcheck": {
     group: "settings",
     details: z.object({

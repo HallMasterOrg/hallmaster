@@ -74,6 +74,7 @@ vi.mock("#services/docker.service", () => ({
     containerLogs: vi.fn(),
     containerStates: vi.fn(),
     containerStats: vi.fn(),
+    connectNetwork: vi.fn(),
     create: vi.fn(),
     ensureImage: vi.fn(),
     findContainerId: vi.fn(),
@@ -86,6 +87,8 @@ vi.mock("#services/docker.service", () => ({
     waitUntilReady: vi.fn(),
   },
 }));
+
+vi.mock("#services/network.service", () => ({ default: { ensureAvailable: vi.fn() } }));
 
 vi.mock("#services/proxy.service", () => ({
   PROXIED_LABEL: "dev.hallmaster.proxied",
@@ -103,6 +106,7 @@ const containerImage = {
   cpuLimit: null,
   healthcheckCommand: null,
   healthcheckStartPeriodSeconds: 60,
+  networks: [],
 };
 
 const CREATED_AT = new Date("2026-09-01T00:00:00Z");
@@ -266,6 +270,7 @@ describe("cluster whose container was removed", () => {
         cpuLimit: null,
         healthcheckCommand: null,
         healthcheckStartPeriodSeconds: 60,
+        networks: [],
       },
     });
     vi.mocked(EnvironmentVariableRepository.findMany).mockResolvedValue([
@@ -932,6 +937,7 @@ describe("cluster runtime", () => {
     cpuLimit: 1.5,
     healthcheckCommand: "test -f /tmp/healthy",
     healthcheckStartPeriodSeconds: 90,
+    networks: [],
   };
 
   beforeEach(() => {

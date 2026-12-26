@@ -650,6 +650,41 @@ describe("healthcheck", () => {
   });
 });
 
+describe("networks", () => {
+  const NETWORK = "hallmaster-e2e-database";
+  const joined = (clusterId: number) =>
+    inspectContainer(clusterId, "{{json .NetworkSettings.Networks}}").includes(NETWORK);
+
+  async function setNetwork(checked: boolean) {
+    const networks = page.getByRole("form", { name: "Networks" });
+    await networks.getByRole("checkbox", { name: NETWORK }).setChecked(checked);
+    await networks.getByRole("button", { name: "Save the networks" }).click();
+    await visible(page.getByText("Changes not deployed to 2 clusters"));
+
+    await page.getByRole("button", { name: "Redeploy clusters" }).click();
+    await page.getByRole("button", { name: "Confirm action" }).click();
+    await page.getByText("Changes not deployed").waitFor({ state: "hidden" });
+  }
+
+  beforeAll(() => {
+    docker("network", "create", "--internal", NETWORK);
+  });
+
+  afterAll(() => {
+    docker("network", "rm", "--force", NETWORK);
+  });
+
+  it("connects the clusters to a network of the host, then disconnects them", async () => {
+    await page.goto("/settings");
+
+    await setNetwork(true);
+    expect([joined(0), joined(1)]).toEqual([true, true]);
+
+    await setNetwork(false);
+    expect([joined(0), joined(1)]).toEqual([false, false]);
+  });
+});
+
 describe("empty environment", () => {
   it("saves once the last variable is removed", async () => {
     await page.goto("/settings");

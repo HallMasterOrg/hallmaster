@@ -16,6 +16,7 @@ import {
 import { EnvironmentSchema, EnvironmentViewSchema } from "#schemas/environment.schema";
 import { ApiErrorSchema } from "#schemas/error.schema";
 import { HealthcheckSchema, HealthcheckSettingsSchema } from "#schemas/healthcheck.schema";
+import { ClusterNetworksSchema, ClusterNetworksViewSchema } from "#schemas/network.schema";
 import {
   ResourceLimitsSchema,
   ResourcesSchema,
@@ -23,6 +24,7 @@ import {
 } from "#schemas/resources.schema";
 import BotService from "#services/bot.service";
 import HealthcheckService from "#services/healthcheck.service";
+import NetworkService from "#services/network.service";
 import ResourcesService from "#services/resources.service";
 import ShardRecommendationService from "#services/shard-recommendation.service";
 
@@ -625,6 +627,94 @@ const botController = new Hono()
       });
 
       return c.json(resources, 200);
+    },
+  )
+  .get(
+    "/networks",
+    describeRoute({
+      tags,
+      description: "Get the extra Docker networks of the clusters and the ones they can join",
+      responses: {
+        200: {
+          description: "OK",
+          content: {
+            "application/json": { schema: resolver(ClusterNetworksViewSchema) },
+          },
+        },
+        404: {
+          description: "Not Found",
+          content: {
+            "application/json": {
+              schema: resolver(ApiErrorSchema),
+              example: { message: "Container image not found" },
+            },
+          },
+        },
+        424: {
+          description: "Failed Dependency",
+          content: {
+            "application/json": {
+              schema: resolver(ApiErrorSchema),
+              example: { message: "Docker Engine API returned an unexpected response" },
+            },
+          },
+        },
+      },
+    }),
+    async (c) => c.json(await NetworkService.get(), 200),
+  )
+  .put(
+    "/networks",
+    describeRoute({
+      tags,
+      description:
+        "Save the extra Docker networks of the clusters. They apply when the clusters are next deployed",
+      responses: {
+        200: {
+          description: "OK",
+          content: {
+            "application/json": { schema: resolver(ClusterNetworksViewSchema) },
+          },
+        },
+        400: {
+          description: "Bad Request",
+          content: {
+            "application/json": {
+              schema: resolver(ApiErrorSchema),
+              example: {
+                message: "The clusters cannot join backend: no such Docker network on this host",
+              },
+            },
+          },
+        },
+        404: {
+          description: "Not Found",
+          content: {
+            "application/json": {
+              schema: resolver(ApiErrorSchema),
+              example: { message: "Container image not found" },
+            },
+          },
+        },
+        424: {
+          description: "Failed Dependency",
+          content: {
+            "application/json": {
+              schema: resolver(ApiErrorSchema),
+              example: { message: "Docker Engine API returned an unexpected response" },
+            },
+          },
+        },
+      },
+    }),
+    ...adminOnly,
+    ...activity("bot.networks"),
+    validator("json", ClusterNetworksSchema),
+    async (c) => {
+      const view = await NetworkService.update(c.req.valid("json"));
+      c.set("activity", { details: { networks: view.networks } });
+
+      return c.json(view, 200);
     },
   )
   .get(

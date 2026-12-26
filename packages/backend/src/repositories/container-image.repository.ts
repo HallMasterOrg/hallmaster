@@ -19,6 +19,7 @@ export default class ContainerImageRepository {
     cpuLimit: true,
     healthcheckCommand: true,
     healthcheckStartPeriodSeconds: true,
+    networks: true,
   } as const;
 
   private static readonly HEALTHCHECK_SELECT = {
@@ -125,6 +126,21 @@ export default class ContainerImageRepository {
       data,
       where: { id: containerImage.id },
       select: { memoryLimitMb: true, cpuLimit: true },
+    });
+  }
+
+  public static async findFirstNetworks() {
+    return prisma.containerImage.findFirst({ select: { networks: true } });
+  }
+
+  public static async updateNetworks(networks: ContainerImage["networks"]) {
+    const containerImage = await this.findFirstId();
+    if (containerImage === null) return null;
+
+    return prisma.containerImage.update({
+      data: { networks },
+      where: { id: containerImage.id },
+      select: { networks: true },
     });
   }
 
