@@ -103,6 +103,7 @@ describe("container image update", () => {
       cpuLimit: null,
       healthcheckCommand: null,
       healthcheckStartPeriodSeconds: 60,
+      networks: [],
     });
   });
 
@@ -364,6 +365,7 @@ describe("bot removed while it is being changed", () => {
       cpuLimit: null,
       healthcheckCommand: null,
       healthcheckStartPeriodSeconds: 60,
+      networks: [],
     });
     vi.mocked(ContainerImageRepository.update).mockResolvedValue(null);
 

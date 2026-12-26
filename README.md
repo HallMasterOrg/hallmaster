@@ -14,6 +14,7 @@ HallMaster is an open-source platform designed to centralize the orchestration a
 - Starts, stops and restarts one cluster or several at once. An action is refused while another one runs on the same cluster or while the layout changes.
 - Shows the live status, logs, CPU and memory of each cluster, and the total for the bot.
 - Keeps the CPU and memory of the clusters for 7 days, and shows them over the last hour, 6 hours, 24 hours or 7 days.
+- Connects the clusters to the Docker networks you pick in the settings, so that the bot reaches a database or another service running in Docker.
 - Limits the memory and CPU of every cluster from the settings, applied right away to the running clusters, and suggests limits from the peak use of the last 7 days.
 - Raises an alert when a cluster that should run stops, keeps crashing, runs out of memory or fails a deployment.
 - Checks every 6 hours how many shards Discord recommends for the bot. When it is more than the bot runs, it raises an alert, warns on the Layout page and offers a layout with the recommended shards spread evenly over the current clusters ("Use N shards"), which you review and save yourself.
@@ -160,6 +161,12 @@ The dashboard listens on `4411`, the backend on `3000` and PostgreSQL on `127.0.
 The status page is served by the dashboard at `<ORIGIN>/status`, so sharing its link also shares the URL of your dashboard. If a reverse proxy restricts who can reach the dashboard, let `/status` and `/_app/*` through to keep the page public. While the page is on, the backend reads `https://discordstatus.com/api/v2/summary.json` to show the state of Discord, so it needs outbound access to it. Without it, the page leaves that section out.
 
 The [Discord API proxy](#discord-api-proxy) runs the public `ghcr.io/hallmasterorg/hallmaster-discord-proxy` image by default. On a host that cannot reach ghcr.io, build it from `packages/proxy` (`docker build -t hallmaster-proxy packages/proxy`) and set `PROXY_IMAGE=hallmaster-proxy` in `secrets/backend/.env.production`.
+
+## Docker networks
+
+The clusters run on Docker's default network, or on the network of the [Discord API proxy](#discord-api-proxy) when it is on. To let the bot reach a database that runs in Docker, tick its network in the Networks section of the settings, then redeploy the clusters. The bot reaches it by its container name or, with Docker Compose, by its service name.
+
+These networks come on top of the one HallMaster picks, so the clusters keep their access to Discord even when the network is `internal`. The network has to exist: a deployment that needs a missing network is refused before any cluster is stopped. Networks created by Docker Compose carry the name of the project, for example `myproject_backend`.
 
 ## Deployments
 

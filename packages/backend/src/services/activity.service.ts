@@ -254,6 +254,13 @@ export default class ActivityService {
         return this.environmentSummary(ACTIVITIES[action].details.parse(details));
       case "bot.resources":
         return this.resourcesSummary(ACTIVITIES[action].details.parse(details));
+      case "bot.networks": {
+        const { networks } = ACTIVITIES[action].details.parse(details);
+
+        return networks.length === 0
+          ? "removed the extra networks of the clusters"
+          : `set the extra networks of the clusters to ${this.names(networks)}`;
+      }
       case "bot.healthcheck":
         return ACTIVITIES[action].details.parse(details).commandChanged
           ? "changed the healthcheck command"

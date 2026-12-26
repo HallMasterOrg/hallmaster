@@ -8,6 +8,7 @@ export * from "./deployment.schema";
 export * from "./environment.schema";
 export * from "./error.schema";
 export * from "./healthcheck.schema";
+export * from "./network.schema";
 export * from "./proxy.schema";
 export * from "./resources.schema";
 export * from "./status-page.schema";

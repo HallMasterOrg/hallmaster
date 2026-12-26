@@ -22,6 +22,7 @@ import AlertService from "./alert.service";
 import ClusterOperationService from "./cluster-operation.service";
 import DockerService from "./docker.service";
 import HealthcheckService from "./healthcheck.service";
+import NetworkService from "./network.service";
 import ProxyService, { PROXIED_LABEL, PROXY_VARIABLE, type ProxyRouting } from "./proxy.service";
 import ResourcesService from "./resources.service";
 import ShardRecommendationService from "./shard-recommendation.service";
@@ -31,7 +32,11 @@ type ContainerImageReference = Pick<ContainerImage, "serverName" | "image" | "ta
 type ContainerRuntime = ContainerImageReference &
   Pick<
     ContainerImage,
-    "memoryLimitMb" | "cpuLimit" | "healthcheckCommand" | "healthcheckStartPeriodSeconds"
+    | "memoryLimitMb"
+    | "cpuLimit"
+    | "healthcheckCommand"
+    | "healthcheckStartPeriodSeconds"
+    | "networks"
   >;
 type DeployedCluster = Pick<ClusterRow, "id" | "shardIds" | "desiredStatus" | "containerId">;
 type Deployment = {
@@ -162,6 +167,7 @@ export default class ClusterService {
           environment,
           ...(healthcheck === undefined ? [] : [healthcheck]),
           ...(proxy === null ? [] : [proxy.url]),
+          ...(containerImage.networks.length === 0 ? [] : [containerImage.networks]),
         ]),
       )
       .digest("hex");
@@ -179,6 +185,7 @@ export default class ClusterService {
       throw new NotFoundException({ message: "Container image not found" });
 
     const deployed = { ...containerImage, tag: tag ?? containerImage.tag };
+    await NetworkService.ensureAvailable(deployed.networks);
     await DockerService.ensureImage(deployed);
 
     return { bot, containerImage: deployed, environment, proxy };
@@ -217,6 +224,9 @@ export default class ClusterService {
       },
       this.containerName(bot.id, cluster.id),
     );
+    for (const network of containerImage.networks) {
+      await DockerService.connectNetwork(network, container.Id);
+    }
 
     return container.Id;
   }
@@ -268,6 +278,7 @@ export default class ClusterService {
     if (bot.containerImage === null)
       throw new NotFoundException({ message: "Container image not found" });
 
+    await NetworkService.ensureAvailable(bot.containerImage.networks);
     await DockerService.ensureImage(bot.containerImage);
     const [environment, proxy] = await Promise.all([
       EnvironmentVariableRepository.findMany(),

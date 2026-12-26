@@ -26,7 +26,7 @@ type Settings = ProxySettings & { adminToken: string };
 
 export type ProxyRouting = { url: string; network: string };
 
-const NETWORK = "hallmaster-proxy";
+export const PROXY_NETWORK = "hallmaster-proxy";
 const PROXY_LABEL = "dev.hallmaster.proxy";
 const SLOT_LABEL = "dev.hallmaster.proxy.slot";
 const SANDBOX = "network";
@@ -40,7 +40,7 @@ const DEFAULT_SETTINGS: ProxySettings = { enabled: false, globalLimit: 50 };
 
 export const PROXIED_LABEL = "dev.hallmaster.proxied";
 export const PROXY_VARIABLE = "DISCORD_API_URL";
-export const PROXY_API_URL = `http://${NETWORK}:${API_PORT}/api`;
+export const PROXY_API_URL = `http://${PROXY_NETWORK}:${API_PORT}/api`;
 
 export default class ProxyService {
   private static controller = new AbortController();
@@ -149,15 +149,17 @@ export default class ProxyService {
             ExposedPorts: Object.fromEntries(SLOTS.map((slot) => [`${slot}/tcp`, {}])),
             Healthcheck: { Test: ["NONE"] },
             HostConfig: {
-              NetworkMode: NETWORK,
+              NetworkMode: PROXY_NETWORK,
               RestartPolicy: { Name: "unless-stopped" },
               PortBindings: Object.fromEntries(
                 SLOTS.map((slot) => [`${slot}/tcp`, [{ HostIp: "127.0.0.1", HostPort: "" }]]),
               ),
             },
-            NetworkingConfig: { EndpointsConfig: { [NETWORK]: { Aliases: [NETWORK] } } },
+            NetworkingConfig: {
+              EndpointsConfig: { [PROXY_NETWORK]: { Aliases: [PROXY_NETWORK] } },
+            },
           },
-          NETWORK,
+          PROXY_NETWORK,
         )
       ).Id;
     await DockerService.startContainer(id);
@@ -198,7 +200,7 @@ export default class ProxyService {
   ) {
     const { Id } = await DockerService.create(
       this.creation(sandboxId, slot, revision, settings),
-      `${NETWORK}-${slot}`,
+      `${PROXY_NETWORK}-${slot}`,
     );
 
     try {
@@ -220,7 +222,7 @@ export default class ProxyService {
 
   private static async connectSelf() {
     const self = await this.ownContainer();
-    if (self !== undefined) await DockerService.connectNetwork(NETWORK, self);
+    if (self !== undefined) await DockerService.connectNetwork(PROXY_NETWORK, self);
   }
 
   private static async adminUrl(sandboxId: string, slot: string) {
@@ -228,7 +230,7 @@ export default class ProxyService {
     if (sandbox === undefined) return undefined;
 
     if ((await this.ownContainer()) !== undefined) {
-      const address = sandbox.NetworkSettings.Networks[NETWORK]?.IPAddress;
+      const address = sandbox.NetworkSettings.Networks[PROXY_NETWORK]?.IPAddress;
 
       return address ? `http://${address}:${slot}` : undefined;
     }
@@ -377,7 +379,7 @@ export default class ProxyService {
       return;
     }
 
-    await DockerService.ensureNetwork(NETWORK, { [PROXY_LABEL]: SANDBOX });
+    await DockerService.ensureNetwork(PROXY_NETWORK, { [PROXY_LABEL]: SANDBOX });
     await this.connectSelf();
 
     const revision = this.revision(await this.ensureImage(), adminToken);
@@ -444,7 +446,7 @@ export default class ProxyService {
     ]);
     if (!enabled || sandbox?.State !== "running" || !(await this.healthy(proxies))) return null;
 
-    return { url: PROXY_API_URL, network: NETWORK };
+    return { url: PROXY_API_URL, network: PROXY_NETWORK };
   }
 
   private static state(container: DockerContainerSummary | undefined, health?: string): ProxyState {

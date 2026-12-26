@@ -53,6 +53,7 @@ export default class BotRepository {
             cpuLimit: true,
             healthcheckCommand: true,
             healthcheckStartPeriodSeconds: true,
+            networks: true,
           },
         },
       },

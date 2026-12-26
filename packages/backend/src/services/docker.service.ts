@@ -65,11 +65,23 @@ export type ContainerCreation = Partial<
   NetworkingConfig?: { EndpointsConfig: Record<string, { Aliases: string[] }> };
 };
 
+type DockerNetwork = {
+  Name: string;
+  Driver: string;
+  Scope: string;
+  Internal: boolean;
+  Attachable: boolean;
+  Ingress: boolean;
+  ConfigOnly: boolean;
+};
+
 export type Readiness = {
   delayMs: number;
   timeoutMs: number;
 };
 
+const UNJOINABLE_DRIVERS = new Set(["host", "null"]);
+const DEFAULT_NETWORK = "bridge";
 const READY_POLL_INTERVAL = 1_000;
 const UNAUTHORIZED_PULL =
   /unauthorized|authentication required|authorization failed|no basic auth credentials/i;
@@ -287,6 +299,21 @@ export default class DockerService {
     );
 
     return images.at(0)?.Id;
+  }
+
+  public static async joinableNetworks() {
+    const networks = await this.call(socket.apiCall<DockerNetwork[]>("GET", "/networks"));
+
+    return networks
+      .filter(
+        ({ Name, Driver, Scope, Attachable, Ingress, ConfigOnly }) =>
+          Name !== DEFAULT_NETWORK &&
+          !UNJOINABLE_DRIVERS.has(Driver) &&
+          !Ingress &&
+          !ConfigOnly &&
+          (Scope === "local" || Attachable),
+      )
+      .map(({ Name, Internal }) => ({ name: Name, internal: Internal }));
   }
 
   public static async ensureNetwork(name: string, labels: Record<string, string>) {
