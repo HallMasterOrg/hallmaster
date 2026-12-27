@@ -1,3 +1,5 @@
+import { hostname } from "node:os";
+
 import { BadRequestException, NotFoundException } from "#exceptions/http-exceptions";
 import ContainerImageRepository from "#repositories/container-image.repository";
 import type { ClusterNetworks, ClusterNetworksView } from "#schemas/network.schema";
@@ -7,10 +9,14 @@ import { PROXY_NETWORK } from "./proxy.service";
 
 export default class NetworkService {
   private static async available() {
-    const networks = await DockerService.joinableNetworks();
+    const [networks, ownNetworks] = await Promise.all([
+      DockerService.joinableNetworks(),
+      DockerService.containerNetworks(hostname()),
+    ]);
+    const reserved = new Set([PROXY_NETWORK, ...ownNetworks]);
 
     return networks
-      .filter(({ name }) => name !== PROXY_NETWORK)
+      .filter(({ name }) => !reserved.has(name))
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 

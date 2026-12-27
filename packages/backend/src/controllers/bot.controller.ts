@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 
 import activity from "#middlewares/activity.middleware";
-import authMiddlewares, { adminOnly } from "#middlewares/auth.middlware";
+import authMiddlewares, { adminOnly, ownerOnly } from "#middlewares/auth.middlware";
 import validator from "#middlewares/validator.middleware";
 import {
   BotDiscordProfileSchema,
@@ -707,7 +707,7 @@ const botController = new Hono()
         },
       },
     }),
-    ...adminOnly,
+    ...ownerOnly,
     ...activity("bot.networks"),
     validator("json", ClusterNetworksSchema),
     async (c) => {

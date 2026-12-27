@@ -50,6 +50,10 @@ export type RolloutOutcome = { failure: null } | { failure: string; restored: bo
 
 const DEPLOYMENT_LABEL = "dev.hallmaster.deployment";
 const PREVIOUS_SUFFIX = "-previous";
+const RESTRICTIONS = {
+  CapDrop: ["NET_RAW", "MKNOD", "AUDIT_WRITE", "SETFCAP", "SYS_CHROOT"],
+  SecurityOpt: ["no-new-privileges"],
+};
 
 export default class ClusterService {
   private static readonly pendingStatuses = new Map<ClusterId, PendingStatus>();
@@ -199,6 +203,7 @@ export default class ClusterService {
     proxy: ProxyRouting | null,
   ) {
     const shards = cluster.shardIds.join(",");
+    const imageLabels = await DockerService.imageLabelNames(containerImage);
 
     const container = await DockerService.create(
       {
@@ -211,12 +216,14 @@ export default class ClusterService {
           ...(proxy === null ? [] : [`${PROXY_VARIABLE}=${proxy.url}`]),
         ],
         Labels: {
+          ...Object.fromEntries(imageLabels.map((name) => [name, ""])),
           "dev.hallmaster.cluster": cluster.id.toString(),
           "dev.hallmaster.shards": shards,
           [DEPLOYMENT_LABEL]: this.deployment(bot.token, containerImage, environment, proxy),
           ...(proxy === null ? {} : { [PROXIED_LABEL]: "true" }),
         },
         HostConfig: {
+          ...RESTRICTIONS,
           ...ResourcesService.hostConfig(containerImage),
           ...(proxy === null ? {} : { NetworkMode: proxy.network }),
         },

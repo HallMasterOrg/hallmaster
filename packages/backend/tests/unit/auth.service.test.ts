@@ -6,7 +6,11 @@ import UserRepository from "#repositories/user.repository";
 import { AuthService } from "#services/auth.service";
 import DiscordService from "#services/discord.service";
 
-vi.mock("#lib/env", () => ({ default: { SECRET: "unit-secret", PORT: 3000 } }));
+const { env } = vi.hoisted(() => ({
+  env: { SECRET: "unit-secret", PORT: 3000, OWNER_DISCORD_ID: "" },
+}));
+
+vi.mock("#lib/env", () => ({ default: env }));
 
 vi.mock("#repositories/user.repository", () => ({
   default: {
@@ -36,6 +40,7 @@ const login = { code: "code", redirectUri: "http://localhost/login/discord/callb
 
 beforeEach(() => {
   vi.resetAllMocks();
+  env.OWNER_DISCORD_ID = profile.id;
   vi.mocked(DiscordService.getAccessToken).mockResolvedValue("access-token");
   vi.mocked(DiscordService.getUser).mockResolvedValue({
     id: profile.id,
@@ -73,7 +78,7 @@ describe("login", () => {
     expect(DiscordService.getUser).toHaveBeenCalledWith("access-token");
   });
 
-  it("makes the first Discord user the owner", async () => {
+  it("makes the account set in OWNER_DISCORD_ID the owner", async () => {
     vi.mocked(UserRepository.findById).mockResolvedValue(null);
     vi.mocked(UserRepository.count).mockResolvedValue(0);
 
@@ -81,6 +86,18 @@ describe("login", () => {
 
     expect(UserRepository.createOwner).toHaveBeenCalledWith(profile);
     expect(await verify(token, "unit-secret", "HS256")).toMatchObject({ sub: owner.id });
+  });
+
+  it.each([
+    ["another account is set", "222222222222222222"],
+    ["no account is set", ""],
+  ])("refuses the first login when %s", async (_, ownerId) => {
+    env.OWNER_DISCORD_ID = ownerId;
+    vi.mocked(UserRepository.findById).mockResolvedValue(null);
+    vi.mocked(UserRepository.count).mockResolvedValue(0);
+
+    await expect(AuthService.login(login)).rejects.toMatchObject({ status: 403 });
+    expect(UserRepository.createOwner).not.toHaveBeenCalled();
   });
 
   it("logs the account back in with its current Discord profile", async () => {

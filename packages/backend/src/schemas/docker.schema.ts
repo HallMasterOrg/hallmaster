@@ -54,6 +54,7 @@ export const DockerImageInspectSchema = z.object({
   Config: z
     .object({
       Healthcheck: z.object({ Test: z.array(z.string()).default([]) }).nullish(),
+      Labels: z.record(z.string(), z.string()).nullish(),
     })
     .prefault({}),
 });

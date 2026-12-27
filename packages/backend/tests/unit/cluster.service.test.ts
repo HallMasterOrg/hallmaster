@@ -78,6 +78,7 @@ vi.mock("#services/docker.service", () => ({
     create: vi.fn(),
     ensureImage: vi.fn(),
     findContainerId: vi.fn(),
+    imageLabelNames: vi.fn(),
     removeContainer: vi.fn(),
     renameContainer: vi.fn(),
     restartContainer: vi.fn(),
@@ -158,6 +159,7 @@ function givenClusters(clusters: ObservedCluster[]) {
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(ProxyService.routing).mockResolvedValue(null);
+  vi.mocked(DockerService.imageLabelNames).mockResolvedValue([]);
   vi.mocked(AlertService.deployed).mockResolvedValue(undefined);
   vi.mocked(AlertService.deploymentFailed).mockResolvedValue(undefined);
 });
@@ -294,6 +296,22 @@ describe("cluster whose container was removed", () => {
     );
     expect(ClusterRepository.updateContainerIdById).toHaveBeenCalledWith("new-0", 0);
     expect(DockerService.startContainer).toHaveBeenCalledWith("new-0");
+  });
+
+  it("blanks the labels of the image and restricts the container", async () => {
+    vi.mocked(DockerService.imageLabelNames).mockResolvedValue([
+      "traefik.enable",
+      "dev.hallmaster.cluster",
+    ]);
+
+    await ClusterService.start(0);
+
+    const [[{ Labels, HostConfig }]] = vi.mocked(DockerService.create).mock.calls;
+    expect(Labels).toMatchObject({ "traefik.enable": "", "dev.hallmaster.cluster": "0" });
+    expect(HostConfig).toMatchObject({
+      CapDrop: expect.arrayContaining(["NET_RAW"]),
+      SecurityOpt: ["no-new-privileges"],
+    });
   });
 
   it("recreates the container before restarting it", async () => {
@@ -502,7 +520,7 @@ describe("cluster layout update", () => {
       expect.objectContaining({
         Env: expect.arrayContaining(["DISCORD_API_URL=http://hallmaster-proxy:8080/api"]),
         Labels: expect.objectContaining({ "dev.hallmaster.proxied": "true" }),
-        HostConfig: { NetworkMode: "hallmaster-proxy" },
+        HostConfig: expect.objectContaining({ NetworkMode: "hallmaster-proxy" }),
       }),
       "bot-0",
     );
@@ -963,7 +981,11 @@ describe("cluster runtime", () => {
     await expect(finished).resolves.toEqual({ failure: null });
     expect(DockerService.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        HostConfig: { Memory: 512 * 1024 * 1024, MemorySwap: 512 * 1024 * 1024, NanoCpus: 1.5e9 },
+        HostConfig: expect.objectContaining({
+          Memory: 512 * 1024 * 1024,
+          MemorySwap: 512 * 1024 * 1024,
+          NanoCpus: 1.5e9,
+        }),
         Healthcheck: expect.objectContaining({
           Test: ["CMD-SHELL", "test -f /tmp/healthy"],
           StartPeriod: 90e9,
@@ -980,7 +1002,10 @@ describe("cluster runtime", () => {
 
     await finished;
     expect(DockerService.create).toHaveBeenCalledWith(
-      expect.objectContaining({ HostConfig: {}, Healthcheck: undefined }),
+      expect.objectContaining({
+        HostConfig: expect.not.objectContaining({ Memory: expect.anything() }),
+        Healthcheck: undefined,
+      }),
       "bot-0",
     );
   });

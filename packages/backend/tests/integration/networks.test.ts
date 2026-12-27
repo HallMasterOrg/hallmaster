@@ -7,9 +7,12 @@ import DockerService from "#services/docker.service";
 import ProxyService, { PROXY_API_URL, PROXY_NETWORK } from "#services/proxy.service";
 
 import {
+  ADMIN,
+  addAdmin,
   containerId,
   createBot,
   inspectContainer,
+  logIn,
   register,
   removeContainerOutsideHallMaster,
   request,
@@ -118,6 +121,19 @@ describe("cluster networks", () => {
     expect(available.map(({ name }) => name)).not.toEqual(
       expect.arrayContaining([expect.stringMatching(/^(bridge|host|none|hallmaster-proxy)$/)]),
     );
+  });
+
+  it("only lets the owner change the networks", async () => {
+    await addAdmin(token, ADMIN);
+    const adminToken = await logIn(ADMIN);
+
+    const response = await request("/bot/networks", {
+      method: "PUT",
+      token: adminToken,
+      body: { networks: [NETWORK] },
+    });
+
+    expect(response.status).toBe(403);
   });
 
   it("refuses a network that does not exist", async () => {

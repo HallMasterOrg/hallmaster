@@ -3,7 +3,9 @@
 </script>
 
 <div>
-  <p class="text-sm">Log in with the Discord account that will manage this instance.</p>
+  <p class="text-sm">
+    Log in with the Discord account set in OWNER_DISCORD_ID. It becomes the owner of this instance.
+  </p>
 
   <DiscordLogin />
 </div>

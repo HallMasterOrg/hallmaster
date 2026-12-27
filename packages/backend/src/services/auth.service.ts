@@ -25,8 +25,8 @@ export class AuthService {
   }
 
   private static async register(user: Prisma.UserCreateInput) {
-    const owner =
-      (await UserRepository.count()) === 0 ? await UserRepository.createOwner(user) : null;
+    const canClaim = user.id === env.OWNER_DISCORD_ID && (await UserRepository.count()) === 0;
+    const owner = canClaim ? await UserRepository.createOwner(user) : null;
     if (owner === null)
       throw new ForbiddenException({ message: "This Discord account cannot access this instance" });
 
