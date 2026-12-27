@@ -1,4 +1,5 @@
 import { NotFoundException } from "#exceptions/http-exceptions";
+import env from "#lib/env";
 import { shardRanges } from "#lib/shards";
 import type { Alert as AlertRow, Cluster as ClusterRow } from "#prisma/client";
 import AlertRepository from "#repositories/alert.repository";
@@ -41,7 +42,7 @@ type CachedProfile = { token: string; until: number; profile: BotDiscordProfile 
 
 const DAY = 86_400_000;
 const HISTORY_DAYS = 90;
-const CACHE_TTL = 30_000;
+const CACHE_TTL = env.STATUS_PAGE_CACHE_SECONDS * 1_000;
 const FAILURE_TTL = 5_000;
 const PROFILE_TTL = 60 * 60_000;
 const PROFILE_RETRY = 5 * 60_000;

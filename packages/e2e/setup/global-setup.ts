@@ -302,6 +302,7 @@ export default async function setup(project: TestProject) {
     DISCORD_CLIENT_ID: DISCORD_CLIENT.id,
     DISCORD_CLIENT_SECRET: DISCORD_CLIENT.secret,
     CLUSTER_READY_DELAY_SECONDS: "1",
+    STATUS_PAGE_CACHE_SECONDS: "1",
     PROXY_IMAGE,
   });
   const apiURL = `http://127.0.0.1:${backendPort}`;
