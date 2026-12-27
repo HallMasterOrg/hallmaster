@@ -1,10 +1,19 @@
 <script lang="ts">
+  import preview from "#lib/assets/preview-instance.png";
+  import LinkPreview from "#lib/components/LinkPreview.svelte";
   import Robot from "#lib/components/Robot.svelte";
 
   import type { LayoutProps } from "./$types";
 
   let { children }: LayoutProps = $props();
 </script>
+
+<LinkPreview
+  title="Connect to your HallMaster instance"
+  description="Log in with Discord to manage your bot: clusters, logs, stats and deployments."
+  image={preview}
+  color="#5865f2"
+/>
 
 <div
   class="grid min-h-dvh portrait:grid-rows-[auto_minmax(0,1fr)] landscape:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"

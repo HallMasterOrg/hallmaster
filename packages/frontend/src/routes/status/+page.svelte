@@ -12,6 +12,8 @@
   } from "@lucide/svelte";
   import { onMount } from "svelte";
 
+  import preview from "#lib/assets/preview-status.png";
+  import LinkPreview from "#lib/components/LinkPreview.svelte";
   import { getPublicStatus } from "#lib/remotes/status.remote.ts";
 
   import ClusterGrid from "./components/ClusterGrid.svelte";
@@ -28,6 +30,9 @@
   let now = $state(Date.now());
   let server = $state(page.url.searchParams.get("server") ?? "");
 
+  const description = $derived(
+    status.description ?? `Live status of ${status.name} and its recent incidents`,
+  );
   const banner = $derived({ text: headline(status), tone: stateTones[status.state] });
   const lookup = $derived(lookupServer(server, status.clusters, status.totalShards));
   const online = $derived(status.clusters.filter(({ state }) => state === "OPERATIONAL"));
@@ -84,11 +89,10 @@
 
 <svelte:head>
   <title>{status.name} status</title>
-  <meta
-    name="description"
-    content={status.description ?? `Live status of ${status.name} and its recent incidents`}
-  />
+  <meta name="description" content={description} />
 </svelte:head>
+
+<LinkPreview title={`${status.name} status`} {description} image={preview} color="#57f287" />
 
 <main class="mx-auto flex max-w-[47.5rem] flex-col gap-14 px-5 pt-10 pb-12 sm:pt-16">
   <div class="flex flex-col gap-8">
