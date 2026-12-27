@@ -1,14 +1,15 @@
 <script lang="ts">
-  import { BotIcon, UserIcon, type LucideIcon } from "@lucide/svelte";
+  import { BotIcon, UserIcon, VariableIcon, type LucideIcon } from "@lucide/svelte";
   import { Steps } from "@skeletonlabs/skeleton-svelte";
   import type { Component } from "svelte";
 
   import type { PageProps } from "./$types";
   import Account from "./components/Account.svelte";
   import Bot from "./components/Bot.svelte";
+  import Runtime from "./components/Runtime.svelte";
 
   type Step = {
-    title: string;
+    title: PageProps["data"]["step"];
     icon: LucideIcon;
     content: Component;
   };
@@ -16,6 +17,7 @@
   const steps: Step[] = [
     { title: "account", icon: UserIcon, content: Account },
     { title: "bot", icon: BotIcon, content: Bot },
+    { title: "runtime", icon: VariableIcon, content: Runtime },
   ];
 
   let { data }: PageProps = $props();
@@ -23,16 +25,9 @@
   let step = $derived(steps.findIndex(({ title }) => title === data.step));
 </script>
 
-<Steps {step} count={steps.length}>
-  {const Icon = steps[step].icon}
-  <div class="flex justify-center gap-2">
-    <Icon class="size-elem-6xl flex-2" />
-    <div class="flex-5">
-      <p class="text-sm font-bold">Welcome aboard</p>
-      <p class="text-xs">Let's set things up in a few clicks.</p>
-    </div>
-  </div>
+<p class="text-sm opacity-60 lg:text-lg">Welcome aboard, let's set things up in a few clicks</p>
 
+<Steps {step} count={steps.length} class="mt-8 max-w-xl gap-6">
   <Steps.List>
     {#each steps as { title, icon }, index}
       {const IndicatorIcon = icon}
@@ -40,16 +35,16 @@
         <Steps.Indicator>
           <IndicatorIcon class="size-elem-base" />
         </Steps.Indicator>
-        <span class="capitalize">{title}</span>
+        <span class={["capitalize", index !== step && "max-sm:sr-only"]}>{title}</span>
         <Steps.Separator />
       </Steps.Item>
     {/each}
   </Steps.List>
 
-  {#each steps as { content }, index}
-    {const Content = content}
-    <Steps.Content {index} class="*:flex *:flex-col *:gap-4">
+  {#key step}
+    {const Content = steps[step].content}
+    <Steps.Content index={step} class="*:flex *:flex-col *:gap-4">
       <Content />
     </Steps.Content>
-  {/each}
+  {/key}
 </Steps>

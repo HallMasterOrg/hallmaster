@@ -27,7 +27,7 @@ export const createBot = form(
     await unwrap(api().bot.$post({ json: { token } }), { 409: () => undefined });
     await unwrap(api().bot["container-image"].$post({ json }));
 
-    redirect(303, "/clusters");
+    redirect(303, "/setup?step=runtime");
   },
 );
 
@@ -116,6 +116,20 @@ export const updateNetworks = form(ClusterNetworksSchema.partial(), async ({ net
   getNetworks().set(await unwrap(api().bot.networks.$put({ json: { networks } }), botRequired));
   await getOutdatedClusters().refresh();
 });
+
+export const setupRuntime = form(
+  EnvironmentSchema.extend(ClusterNetworksSchema.shape).partial(),
+  async ({ variables = [], networks = [] }) => {
+    const { networks: saved } = await getNetworks();
+
+    if (networks.length !== saved.length || networks.some((name) => !saved.includes(name))) {
+      await unwrap(api().bot.networks.$put({ json: { networks } }), botRequired);
+    }
+    await unwrap(api().bot.environment.$put({ json: { variables } }), botRequired);
+
+    redirect(303, "/layout");
+  },
+);
 
 export const getHealthcheck = query(async () => unwrap(api().bot.healthcheck.$get(), botRequired));
 
