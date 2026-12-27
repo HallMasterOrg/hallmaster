@@ -146,6 +146,15 @@ function inspectContainer(clusterId: number, format: string) {
 }
 
 const MB = 1024 * 1024;
+const NETWORK = "hallmaster-e2e-database";
+
+beforeAll(() => {
+  docker("network", "create", "--internal", NETWORK);
+});
+
+afterAll(() => {
+  docker("network", "rm", "--force", NETWORK);
+});
 
 describe("first visit", () => {
   it("sends the first visitor of a new instance to the setup page", async () => {
@@ -242,7 +251,46 @@ describe("onboarding", () => {
     await page.getByLabel("Bot token").fill(BOT_TOKEN);
     await page.getByRole("button", { name: "Register bot" }).click();
 
-    await page.waitForURL("**/clusters", { timeout: 120_000 });
+    await page.waitForURL("**/setup?step=runtime", { timeout: 120_000 });
+    await visible(page.getByText("No variables yet"));
+
+    await page.reload();
+    await visible(page.getByText("No variables yet"));
+  });
+
+  it("skips the runtime step without saving anything", async () => {
+    await page.getByRole("button", { name: "Add variable" }).click();
+    await page.getByLabel("Name").fill("DRAFT");
+    await page.getByRole("link", { name: "Skip for now" }).click();
+    await page.waitForURL("**/layout");
+
+    await page.goto("/setup?step=runtime");
+    await visible(page.getByText("No variables yet"));
+  });
+
+  it("saves the runtime step and moves to the layout", async () => {
+    await page.getByRole("button", { name: "Add variable" }).click();
+    await page.getByRole("button", { name: "Save and continue" }).click();
+    await visible(page.getByRole("alert").getByText("Name is required"));
+
+    await page.getByLabel("Name").fill("LOG_LEVEL");
+    await page.getByLabel("Value of LOG_LEVEL").fill("info");
+    await page.getByText("Advanced: Docker networks").click();
+    await page.getByRole("checkbox", { name: NETWORK }).check();
+    await page.getByRole("button", { name: "Save and continue" }).click();
+    await page.waitForURL("**/layout");
+
+    await page.goto("/setup?step=runtime");
+    expect(await page.getByLabel("Value of LOG_LEVEL").inputValue()).toBe("info");
+    expect(await page.getByRole("checkbox", { name: NETWORK }).isChecked()).toBe(true);
+
+    await page.getByRole("checkbox", { name: NETWORK }).uncheck();
+    await page.getByRole("button", { name: "Save and continue" }).click();
+    await page.waitForURL("**/layout");
+  });
+
+  it("shows the dashboard of the new bot", async () => {
+    await page.goto("/clusters");
     await visible(page.getByText("No clusters"));
     await visible(page.getByText(BOT_PROFILE.global_name));
     await visible(page.getByText(OWNER.global_name, { exact: true }));
@@ -651,7 +699,6 @@ describe("healthcheck", () => {
 });
 
 describe("networks", () => {
-  const NETWORK = "hallmaster-e2e-database";
   const joined = (clusterId: number) =>
     inspectContainer(clusterId, "{{json .NetworkSettings.Networks}}").includes(NETWORK);
 
@@ -665,14 +712,6 @@ describe("networks", () => {
     await page.getByRole("button", { name: "Confirm action" }).click();
     await page.getByText("Changes not deployed").waitFor({ state: "hidden" });
   }
-
-  beforeAll(() => {
-    docker("network", "create", "--internal", NETWORK);
-  });
-
-  afterAll(() => {
-    docker("network", "rm", "--force", NETWORK);
-  });
 
   it("connects the clusters to a network of the host, then disconnects them", async () => {
     await page.goto("/settings");

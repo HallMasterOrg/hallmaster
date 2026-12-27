@@ -1,19 +1,35 @@
 <script lang="ts">
+  import Robot from "#lib/components/Robot.svelte";
+
   import type { LayoutProps } from "./$types";
 
   let { children }: LayoutProps = $props();
 </script>
 
-<main class="absolute top-1/2 left-1/2 -translate-1/2 *:form *:w-sm">
-  {@render children()}
-</main>
+<div
+  class="grid min-h-dvh portrait:grid-rows-[auto_minmax(0,1fr)] landscape:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
+>
+  <main class="flex min-w-0 flex-col justify-center gap-2 px-[7vw] py-12 portrait:pt-[10vh]">
+    <h1
+      class="flex items-center gap-[0.2em] font-wordmark text-[min(3.7vw,5rem)] leading-none font-black uppercase portrait:text-[min(7vw,4rem)]"
+    >
+      <Robot class="size-[1.3em] shrink-0" />
+      HallMaster
+    </h1>
 
-<span>
-  <style>
-    body {
-      background-image: radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px);
-      background-size: 15px 15px;
-      background-attachment: fixed;
-    }
-  </style>
-</span>
+    {@render children()}
+  </main>
+
+  <div
+    class="[container-type:size] pointer-events-none relative overflow-hidden landscape:sticky landscape:top-0 landscape:h-dvh"
+  >
+    <div
+      class="absolute inset-0 flex items-center-safe justify-end [@container(max-height:9rem)]:hidden"
+    >
+      <Robot
+        animated
+        class="aspect-square w-[min(130vw,60dvh)] shrink-0 translate-x-1/4 text-surface-100 landscape:w-[54vw] dark:text-surface-800"
+      />
+    </div>
+  </div>
+</div>
