@@ -72,13 +72,49 @@ The frontend reuses the backend Zod schemas (`@hallmaster/backend/schemas`) to v
 
 The backend communicates with the Docker daemon via Unix socket to manage bot containers. An external library, [`@hallmaster/docker.js`](https://github.com/hallmasterorg/docker.js), provides the low-level Docker API bindings.
 
-## Prerequisites
+## Installation
+
+You need Docker with Compose, and a Discord application (the one of your bot works). The images run on `amd64` and `arm64`.
+
+1. Download the compose file and the settings template in a new folder:
+
+   ```sh
+   mkdir hallmaster && cd hallmaster
+   curl -fLO https://github.com/HallMasterOrg/hallmaster/releases/latest/download/docker-compose.yml
+   curl -fLo .env https://github.com/HallMasterOrg/hallmaster/releases/latest/download/hallmaster.env
+   ```
+
+2. Fill `.env`. In the [Discord developer portal](https://discord.com/developers/applications), add `<ORIGIN>/login/discord/callback` to the OAuth2 redirects of your application.
+
+3. Start HallMaster, then open the dashboard on port `4411`:
+
+   ```sh
+   docker compose up -d
+   ```
+
+To update, run `docker compose pull`, then `docker compose up -d`. The database is migrated when the backend starts, and the clusters of your bot keep running. To stay on a version, set `HALLMASTER_VERSION` in `.env`.
+
+The backend mounts the Docker socket to manage the containers of your bot, so whoever controls the backend controls Docker on the host. It only listens on `127.0.0.1:3000`, and PostgreSQL on `127.0.0.1:5432`. To let a remote CI call the backend, put it behind a reverse proxy with HTTPS, or set `HALLMASTER_BACKEND_HOST` in `.env`. When a port is taken, set `HALLMASTER_BACKEND_PORT` or `HALLMASTER_DATABASE_PORT`. The backend also reads its optional settings from `.env`: they are listed in [`packages/backend/.env.example`](packages/backend/.env.example).
+
+The status page is served by the dashboard at `<ORIGIN>/status`, so sharing its link also shares the URL of your dashboard. If a reverse proxy restricts who can reach the dashboard, let `/status` and `/_app/*` through to keep the page public. While the page is on, the backend reads `https://discordstatus.com/api/v2/summary.json` to show the state of Discord, so it needs outbound access to it. Without it, the page leaves that section out.
+
+The [Discord API proxy](#discord-api-proxy) runs the public `ghcr.io/hallmasterorg/hallmaster-discord-proxy` image by default. On a host that cannot reach ghcr.io, build it from `packages/proxy` (`docker build -t hallmaster-proxy packages/proxy`) and set `PROXY_IMAGE=hallmaster-proxy` in `.env`.
+
+### Build from the source
+
+Clone the repository, copy `.env.example` to `.env` and fill it, then add the build file to the command:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+```
+
+## Development
+
+### Prerequisites
 
 - Node 24
 - pnpm 12 (the exact version is pinned in `package.json`)
 - Docker
-
-## Getting started
 
 ### 1. Clone the repository
 
@@ -147,20 +183,6 @@ cd packages/e2e
 pnpm browsers:install
 pnpm test
 ```
-
-## Self-hosting
-
-A `docker-compose.yml` is provided at the root of the repository to run the full stack (PostgreSQL, backend and frontend). Fill the `secrets/*/.env.production` files from their examples first. Set `ORIGIN` in `secrets/frontend/.env.production` to the public URL of the dashboard (e.g. `https://hallmaster.example.com`), and add `<ORIGIN>/login/discord/callback` to the OAuth2 redirects of your Discord application. The backend container mounts the host Docker socket to manage bot containers.
-
-```sh
-docker compose up -d
-```
-
-The dashboard listens on `4411`, the backend on `127.0.0.1:3000` and PostgreSQL on `127.0.0.1:5432`. The backend controls Docker: to let a remote CI call it, put it behind a reverse proxy with HTTPS, or set `HALLMASTER_BACKEND_HOST` in a `.env` file next to `docker-compose.yml`. When a port is taken, set `HALLMASTER_BACKEND_PORT` or `HALLMASTER_DATABASE_PORT` in a `.env` file next to `docker-compose.yml`.
-
-The status page is served by the dashboard at `<ORIGIN>/status`, so sharing its link also shares the URL of your dashboard. If a reverse proxy restricts who can reach the dashboard, let `/status` and `/_app/*` through to keep the page public. While the page is on, the backend reads `https://discordstatus.com/api/v2/summary.json` to show the state of Discord, so it needs outbound access to it. Without it, the page leaves that section out.
-
-The [Discord API proxy](#discord-api-proxy) runs the public `ghcr.io/hallmasterorg/hallmaster-discord-proxy` image by default. On a host that cannot reach ghcr.io, build it from `packages/proxy` (`docker build -t hallmaster-proxy packages/proxy`) and set `PROXY_IMAGE=hallmaster-proxy` in `secrets/backend/.env.production`.
 
 ## Docker networks
 
@@ -241,7 +263,7 @@ done
 
 ### Try it locally
 
-The compose file has an optional registry with basic auth on `localhost:5055`, started with the `registry` profile (or `COMPOSE_PROFILES=registry` in `.env`). Its credentials come from `secrets/registry/.env.production`:
+The compose file has an optional registry with basic auth on `localhost:5055`, started with the `registry` profile (or `COMPOSE_PROFILES=registry` in `.env`). Set its password in `REGISTRY_PASSWORD` in `.env` (the user is `ci`, unless you set `REGISTRY_USERNAME`):
 
 ```sh
 docker compose --profile registry up -d

@@ -1,0 +1,12 @@
+services:
+  hallmaster-backend:
+    image: hallmaster-backend
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+
+  hallmaster-frontend:
+    image: hallmaster-frontend
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
