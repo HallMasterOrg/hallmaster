@@ -13,6 +13,7 @@ import DiscordStatusService from "#services/discord-status.service";
 import DiscordService from "#services/discord.service";
 import StatusPageService from "#services/status-page.service";
 
+vi.mock("#lib/env", () => ({ default: { STATUS_PAGE_CACHE_SECONDS: 30 } }));
 vi.mock("#repositories/alert.repository", () => ({ default: { findManyOutline: vi.fn() } }));
 vi.mock("#repositories/bot.repository", () => ({
   default: { findFirstId: vi.fn(), findFirstIdTokenAndTotalShards: vi.fn() },
