@@ -1,0 +1,10 @@
+@font-face {
+  font-family: "Anybody Wordmark";
+  src: url("../assets/fonts/anybody/hallmaster-wordmark.woff2") format("woff2");
+  font-weight: 900;
+  font-display: block;
+}
+
+@theme {
+  --font-wordmark: "Anybody Wordmark", var(--typo-heading--font-family);
+}
