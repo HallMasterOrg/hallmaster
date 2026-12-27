@@ -30,7 +30,8 @@
   import StatusPage from "./components/StatusPage.svelte";
   import WebhookToken from "./components/WebhookToken.svelte";
 
-  let editable = $derived(canEdit(await getUser()));
+  let user = $derived(await getUser());
+  let editable = $derived(canEdit(user));
 
   const needsRedeploy = (title: string) => ({
     title,
@@ -196,7 +197,7 @@
 
 <Section title="Networks" icon={NetworkIcon} hint="Docker networks every cluster joins">
   <svelte:boundary>
-    <Networks {editable} />
+    <Networks editable={user.role === "OWNER"} />
 
     {#snippet pending()}
       <div class="h-20 placeholder animate-pulse"></div>

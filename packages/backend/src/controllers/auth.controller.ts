@@ -61,7 +61,7 @@ const authController = new Hono<AuthEnv>()
     describeRoute({
       tags,
       description:
-        "Log in with the code sent by Discord. The first Discord user to log in to a new instance creates its account",
+        "Log in with the code sent by Discord. On a new instance, only the account set in OWNER_DISCORD_ID can log in, and becomes the owner",
       responses: {
         200: {
           description: "OK",

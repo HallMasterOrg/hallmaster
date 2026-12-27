@@ -8,7 +8,9 @@ vi.mock("#repositories/container-image.repository", () => ({
   default: { findFirstNetworks: vi.fn(), updateNetworks: vi.fn() },
 }));
 
-vi.mock("#services/docker.service", () => ({ default: { joinableNetworks: vi.fn() } }));
+vi.mock("#services/docker.service", () => ({
+  default: { containerNetworks: vi.fn(), joinableNetworks: vi.fn() },
+}));
 
 vi.mock("#services/proxy.service", () => ({ PROXY_NETWORK: "hallmaster-proxy", default: {} }));
 
@@ -19,6 +21,7 @@ beforeEach(() => {
     { name: "web", internal: false },
     { name: "backend", internal: true },
   ]);
+  vi.mocked(DockerService.containerNetworks).mockResolvedValue([]);
   vi.mocked(ContainerImageRepository.findFirstNetworks).mockResolvedValue({ networks: ["web"] });
   vi.mocked(ContainerImageRepository.updateNetworks).mockResolvedValue({ networks: ["backend"] });
 });
@@ -52,6 +55,15 @@ describe("NetworkService", () => {
       message: "The clusters cannot join gone: no such Docker network on this host",
     });
     expect(ContainerImageRepository.updateNetworks).not.toHaveBeenCalled();
+  });
+
+  it("keeps the clusters out of the networks of HallMaster itself", async () => {
+    vi.mocked(DockerService.containerNetworks).mockResolvedValue(["backend"]);
+
+    expect((await NetworkService.get()).available).toEqual([{ name: "web", internal: false }]);
+    await expect(NetworkService.update({ networks: ["backend"] })).rejects.toMatchObject({
+      status: 400,
+    });
   });
 
   it("saves the networks that exist", async () => {

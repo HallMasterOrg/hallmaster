@@ -235,7 +235,7 @@ export default class DockerService {
     });
   }
 
-  public static async imageHealthcheck(image: RegistryImage) {
+  private static async inspectImage(image: RegistryImage) {
     const inspect = await this.call(
       socket.apiCall<unknown>("GET", `/images/${this.familiarReference(image)}/json`),
       [404],
@@ -250,7 +250,15 @@ export default class DockerService {
       });
     }
 
-    const [kind, ...args] = result.data.Config.Healthcheck?.Test ?? [];
+    return result.data.Config;
+  }
+
+  public static async imageLabelNames(image: RegistryImage) {
+    return Object.keys((await this.inspectImage(image))?.Labels ?? {});
+  }
+
+  public static async imageHealthcheck(image: RegistryImage) {
+    const [kind, ...args] = (await this.inspectImage(image))?.Healthcheck?.Test ?? [];
 
     return kind === "CMD" || kind === "CMD-SHELL" ? args.join(" ") : null;
   }
@@ -314,6 +322,12 @@ export default class DockerService {
           (Scope === "local" || Attachable),
       )
       .map(({ Name, Internal }) => ({ name: Name, internal: Internal }));
+  }
+
+  public static async containerNetworks(nameOrId: string) {
+    const container = await this.inspectContainer(nameOrId);
+
+    return Object.keys(container?.NetworkSettings.Networks ?? {});
   }
 
   public static async ensureNetwork(name: string, labels: Record<string, string>) {

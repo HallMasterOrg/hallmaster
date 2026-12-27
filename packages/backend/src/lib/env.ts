@@ -2,7 +2,11 @@ import "dotenv/config";
 import z from "zod";
 
 const EnvironmentSchema = z.object({
-  SECRET: z.string(),
+  SECRET: z.string().min(32, "Generate it with: openssl rand -base64 32"),
+  OWNER_DISCORD_ID: z
+    .string()
+    .regex(/^(\d{17,20})?$/, "Use the Discord ID of your account")
+    .default(""),
   PORT: z.coerce.number().int().positive().default(3000),
   DISCORD_CLIENT_ID: z.string(),
   DISCORD_CLIENT_SECRET: z.string(),

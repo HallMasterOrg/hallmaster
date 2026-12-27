@@ -54,7 +54,7 @@ export const ownerOnly = [
         content: {
           "application/json": {
             schema: resolver(ApiErrorSchema),
-            example: { message: "Only the owner can manage the members" },
+            example: { message: "Only the owner can do this" },
           },
         },
       },
@@ -62,7 +62,7 @@ export const ownerOnly = [
   }),
   createMiddleware<AuthEnv>(async (c, next) => {
     if (c.get("user").role !== "OWNER") {
-      throw new ForbiddenException({ message: "Only the owner can manage the members" });
+      throw new ForbiddenException({ message: "Only the owner can do this" });
     }
 
     await next();

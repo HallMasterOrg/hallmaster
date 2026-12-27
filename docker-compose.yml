@@ -29,7 +29,7 @@ services:
     container_name: hallmaster-backend
     restart: unless-stopped
     ports:
-      - "${HALLMASTER_BACKEND_PORT:-3000}:3000"
+      - "${HALLMASTER_BACKEND_HOST:-127.0.0.1}:${HALLMASTER_BACKEND_PORT:-3000}:3000"
     env_file:
       - secrets/backend/.env.production
     networks:

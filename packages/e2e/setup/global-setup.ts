@@ -296,6 +296,7 @@ export default async function setup(project: TestProject) {
     NODE_ENV: "production",
     DATABASE_URL: databaseUrl,
     SECRET: "e2e-secret-e2e-secret-e2e-secret",
+    OWNER_DISCORD_ID: OWNER.id,
     PORT: String(backendPort),
     DISCORD_URL: discordURL,
     DISCORD_CLIENT_ID: DISCORD_CLIENT.id,

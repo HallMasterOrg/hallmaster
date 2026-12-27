@@ -24,7 +24,7 @@ type OpenAPIDocument = { paths: Record<string, Record<string, Operation>> };
 
 const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
-const REFUSALS = ["Viewers can't make changes", "Only the owner can manage the members"];
+const REFUSALS = ["Viewers can't make changes", "Only the owner can do this"];
 
 const PUBLIC_PREFIXES = ["/api/auth/", "/api/webhooks/"];
 

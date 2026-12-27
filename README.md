@@ -8,7 +8,7 @@ HallMaster is an open-source platform designed to centralize the orchestration a
 
 ## What it does today
 
-- Logs you in with Discord. The first Discord account to log in to a new instance becomes its owner, who can then add other Discord accounts as admins or viewers, switch them between the two, remove them, or hand the instance over to an admin (see [Roles](#roles)).
+- Logs you in with Discord. On a new instance, only the account set in `OWNER_DISCORD_ID` can log in. It becomes the owner, who can then add other Discord accounts as admins or viewers, switch them between the two, remove them, or hand the instance over to an admin (see [Roles](#roles)).
 - Registers one Discord bot (its token is checked against Discord) and the container image of your bot.
 - Splits the bot's shards into clusters from the dashboard. Each cluster runs as a Docker container that receives `DISCORD_BOT_TOKEN`, `TOTAL_SHARDS` and `SHARD_ID_LIST`, so your bot knows which shards to handle.
 - Starts, stops and restarts one cluster or several at once. An action is refused while another one runs on the same cluster or while the layout changes.
@@ -40,7 +40,7 @@ HallMaster is an open-source platform designed to centralize the orchestration a
 
 ## Roles
 
-- **Owner**: everything an admin can do, plus managing the members and handing the instance over to an admin. An instance always has exactly one owner.
+- **Owner**: everything an admin can do, plus managing the members, choosing the Docker networks of the clusters and handing the instance over to an admin. An instance always has exactly one owner.
 - **Admin**: manages the bot: the token, the image, the environment variables, the cluster layout, the cluster actions, the redeploys and the alerts webhook.
 - **Viewer**: looks at everything (the clusters with their logs and stats, the layout, the settings, the alerts, the team and the activity log) but changes nothing. A viewer sees the names of the environment variables, never their values, nor the text of the healthcheck command (only whether a custom command, the image's HEALTHCHECK or none is used), and never the bot token. The API answers their changes with a 403, and a refused change is not written to the activity log. The log never holds what a viewer cannot see: it keeps the names of the environment variables and whether the healthcheck command changed, never a value, a command or a token.
 
@@ -112,7 +112,7 @@ pnpm prisma:generate
 
 Run `pnpm prisma:generate` again whenever the schema changes, for example after a `git pull`, otherwise the backend fails to start or uses an outdated client.
 
-The dashboard logs you in with Discord. In the [Discord developer portal](https://discord.com/developers/applications), open an application (the one of your bot works), add `http://localhost:5173/login/discord/callback` to its OAuth2 redirects, and copy its client ID and client secret to `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET` in `packages/backend/.env`.
+The dashboard logs you in with Discord. In the [Discord developer portal](https://discord.com/developers/applications), open an application (the one of your bot works), add `http://localhost:5173/login/discord/callback` to its OAuth2 redirects, and copy its client ID and client secret to `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET` in `packages/backend/.env`. In the same file, set `OWNER_DISCORD_ID` to the ID of your Discord account and `SECRET` to the output of `openssl rand -base64 32`.
 
 The backend talks to Docker through `/var/run/docker.sock`. If your socket lives elsewhere (Docker Desktop on macOS for example), set `DOCKER_HOST`, e.g. `DOCKER_HOST=unix://$HOME/.docker/run/docker.sock`.
 
@@ -156,7 +156,7 @@ A `docker-compose.yml` is provided at the root of the repository to run the full
 docker compose up -d
 ```
 
-The dashboard listens on `4411`, the backend on `3000` and PostgreSQL on `127.0.0.1:5432`. When a port is taken, set `HALLMASTER_BACKEND_PORT` or `HALLMASTER_DATABASE_PORT` in a `.env` file next to `docker-compose.yml`.
+The dashboard listens on `4411`, the backend on `127.0.0.1:3000` and PostgreSQL on `127.0.0.1:5432`. The backend controls Docker: to let a remote CI call it, put it behind a reverse proxy with HTTPS, or set `HALLMASTER_BACKEND_HOST` in a `.env` file next to `docker-compose.yml`. When a port is taken, set `HALLMASTER_BACKEND_PORT` or `HALLMASTER_DATABASE_PORT` in a `.env` file next to `docker-compose.yml`.
 
 The status page is served by the dashboard at `<ORIGIN>/status`, so sharing its link also shares the URL of your dashboard. If a reverse proxy restricts who can reach the dashboard, let `/status` and `/_app/*` through to keep the page public. While the page is on, the backend reads `https://discordstatus.com/api/v2/summary.json` to show the state of Discord, so it needs outbound access to it. Without it, the page leaves that section out.
 
@@ -165,6 +165,8 @@ The [Discord API proxy](#discord-api-proxy) runs the public `ghcr.io/hallmastero
 ## Docker networks
 
 The clusters run on Docker's default network, or on the network of the [Discord API proxy](#discord-api-proxy) when it is on. To let the bot reach a database that runs in Docker, tick its network in the Networks section of the settings, then redeploy the clusters. The bot reaches it by its container name or, with Docker Compose, by its service name.
+
+Only the owner can change these networks, and the ones HallMaster itself runs on are not offered. The labels of the bot image are blanked on its containers, so that they cannot create a route in a reverse proxy such as Traefik.
 
 These networks come on top of the one HallMaster picks, so the clusters keep their access to Discord even when the network is `internal`. The network has to exist: a deployment that needs a missing network is refused before any cluster is stopped. Networks created by Docker Compose carry the name of the project, for example `myproject_backend`.
 
