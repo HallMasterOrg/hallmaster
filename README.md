@@ -105,4 +105,4 @@ HallMaster is made by [a9ex](https://github.com/a9ex), [zowks](https://github.co
 
 ## License
 
-[GNU AGPL v3](LICENSE): you can use, change and share HallMaster, but if you offer a modified version to others, even over a network, you must share its source. The Docker client it uses, [`@hallmaster/docker.js`](https://github.com/HallMasterOrg/docker.js), is a separate package under the MIT license.
+[GNU AGPL v3](LICENSE): you can use, change and share HallMaster, but if you offer a modified version to others, even over a network, you must share its source. The Docker client it uses, [`@hallmaster/docker.js`](https://github.com/HallMasterOrg/docker.js), is a separate package under the MIT license. The logo is based on the bot icon from [Lucide](https://lucide.dev/icons/bot), under the [ISC license](packages/frontend/src/lib/assets/favicon.LICENSE.txt).
