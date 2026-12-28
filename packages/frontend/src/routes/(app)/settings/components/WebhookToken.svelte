@@ -98,7 +98,7 @@
   After pushing a new tag, your CI uses this token to redeploy every cluster on it.
   <a
     class="anchor"
-    href="https://github.com/hallmasterorg/hallmaster#deploy-from-your-ci"
+    href="https://github.com/HallMasterOrg/hallmaster/blob/main/docs/deployments.md#deploy-from-your-ci"
     target="_blank"
     rel="noreferrer"
   >

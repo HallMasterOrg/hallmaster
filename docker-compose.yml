@@ -1,11 +1,15 @@
+name: hallmaster
+
 services:
   hallmaster-database:
     image: postgres:16.8-alpine3.20
     container_name: hallmaster-database
     shm_size: 128mb
     restart: unless-stopped
-    env_file:
-      - secrets/database/.env.production
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-hallmaster}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-hallmaster}
     volumes:
       - hallmaster-database:/var/lib/postgresql/data:rw
     ports:
@@ -22,16 +26,20 @@ services:
     depends_on:
       hallmaster-database:
         condition: service_healthy
-    image: hallmaster-backend
-    build:
-      context: .
-      dockerfile: docker/backend.Dockerfile
+    image: ghcr.io/hallmasterorg/hallmaster-backend:${HALLMASTER_VERSION:-latest}
     container_name: hallmaster-backend
     restart: unless-stopped
     ports:
       - "${HALLMASTER_BACKEND_HOST:-127.0.0.1}:${HALLMASTER_BACKEND_PORT:-3000}:3000"
     env_file:
-      - secrets/backend/.env.production
+      - .env
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-hallmaster}:${POSTGRES_PASSWORD:?set it in .env}@hallmaster-database:5432/${POSTGRES_DB:-hallmaster}
+      SECRET: ${SECRET:?set it in .env}
+      OWNER_DISCORD_ID: ${OWNER_DISCORD_ID:?set it in .env}
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:?set it in .env}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:?set it in .env}
     networks:
       - hallmaster-network
     volumes:
@@ -40,25 +48,25 @@ services:
   hallmaster-frontend:
     depends_on:
       - hallmaster-backend
-    image: hallmaster-frontend
-    build:
-      context: .
-      dockerfile: docker/frontend.Dockerfile
+    image: ghcr.io/hallmasterorg/hallmaster-frontend:${HALLMASTER_VERSION:-latest}
     container_name: hallmaster-frontend
+    restart: unless-stopped
     ports:
       - "4411:4411"
-    env_file:
-      - secrets/frontend/.env.production
+    environment:
+      API_URL: http://hallmaster-backend:3000
+      ORIGIN: ${ORIGIN:?set it in .env}
     networks:
       - hallmaster-network
 
   hallmaster-registry-auth:
     profiles: [registry]
     image: httpd:2.4-alpine
-    env_file:
-      - secrets/registry/.env.production
+    environment:
+      REGISTRY_USERNAME: ${REGISTRY_USERNAME:-ci}
+      REGISTRY_PASSWORD: ${REGISTRY_PASSWORD:-}
     entrypoint:
-      ["sh", "-c", 'htpasswd -Bbc /auth/htpasswd "$$REGISTRY_USERNAME" "$$REGISTRY_PASSWORD"']
+      ["sh", "-c", 'htpasswd -Bbc /auth/htpasswd "$$REGISTRY_USERNAME" "$${REGISTRY_PASSWORD:?set it in .env}"']
     volumes:
       - hallmaster-registry-auth:/auth:rw
 

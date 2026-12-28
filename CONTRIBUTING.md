@@ -9,7 +9,7 @@ Have a look at the issues labeled [`good first issue`](https://github.com/hallma
 ## Getting started
 
 1. Fork the repository
-2. Clone your fork and set up the project (see [README.md](README.md#getting-started))
+2. Clone your fork and set up the project (see [Development](docs/development.md))
 3. Create a new branch from `main` for your changes
 4. Make your changes
 5. Push your branch and open a pull request
