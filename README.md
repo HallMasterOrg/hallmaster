@@ -27,7 +27,7 @@ A small bot runs in a single container. When it grows and Discord asks you to sp
 
 ## What it does
 
-- **Clusters**: run the bot in one container or spread its shards over several, then start, stop and restart them from the dashboard.
+- **Clusters**: run the bot in one container or spread its shards over several, then start, stop and restart them from the dashboard. A cluster that crashes starts again on its own.
 - **Monitoring**: live logs of each cluster, and its CPU and memory over the last 7 days.
 - **Alerts**: know when a cluster stops, keeps crashing, runs out of memory or fails to deploy, or when Discord recommends more shards. Alerts can be sent to a Discord channel.
 - **Deployments**: replace the clusters one at a time, from the dashboard or your CI, and go back to the previous version when one fails.

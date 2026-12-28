@@ -50,6 +50,7 @@ model ContainerImage {
   username     String?
   password     String?
   autoRollback Boolean @default(false) @map("auto_rollback")
+  autoRestart  Boolean @default(true) @map("auto_restart")
   botId        String  @unique @map("bot_id")
   bot          Bot     @relation(fields: [botId], references: [id], onDelete: Cascade)
 

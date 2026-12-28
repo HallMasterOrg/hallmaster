@@ -364,6 +364,17 @@ export default class DockerService {
     return container === undefined ? undefined : new Date(container.State.StartedAt);
   }
 
+  public static async containerRun(containerId: string) {
+    const container = await this.call(this.containers.get(containerId), [404]);
+
+    return container === undefined
+      ? undefined
+      : {
+          startedAt: new Date(container.State.StartedAt),
+          finishedAt: new Date(container.State.FinishedAt),
+        };
+  }
+
   private static async *parseEvents(input: Readable, signal: AbortSignal) {
     for await (const line of createInterface({ input, crlfDelay: Infinity, signal })) {
       const result = DockerEventLineSchema.safeParse(line);

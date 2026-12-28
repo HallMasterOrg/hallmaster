@@ -7,6 +7,7 @@ import ClusterService from "#services/cluster.service";
 import DeploymentService from "#services/deployment.service";
 import MetricsService from "#services/metrics.service";
 import ProxyService from "#services/proxy.service";
+import RestartService from "#services/restart.service";
 import ShardRecommendationService from "#services/shard-recommendation.service";
 
 import app from "./app";
@@ -30,6 +31,7 @@ ClusterService.recover().catch((error: unknown) => {
 });
 
 AlertService.watch();
+RestartService.start();
 
 ShardRecommendationService.start();
 ActivityService.start();

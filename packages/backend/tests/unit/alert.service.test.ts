@@ -544,3 +544,23 @@ describe("shards recommended by Discord", () => {
     expect(AlertRepository.findFirstActiveByKind).not.toHaveBeenCalled();
   });
 });
+
+describe("AlertService.restartsExhausted", () => {
+  const message = "Keeps stopping, HallMaster gave up after 5 restarts";
+
+  it("updates the crash loop already raised", async () => {
+    givenAlert({ clusterId: 0, kind: "CRASH_LOOP" });
+
+    await AlertService.restartsExhausted(0, 5);
+
+    expect(alerts).toEqual([expect.objectContaining({ kind: "CRASH_LOOP", message })]);
+  });
+
+  it("raises a crash loop when the cluster has none", async () => {
+    await AlertService.restartsExhausted(0, 5);
+
+    expect(alerts).toEqual([
+      expect.objectContaining({ clusterId: 0, kind: "CRASH_LOOP", message }),
+    ]);
+  });
+});

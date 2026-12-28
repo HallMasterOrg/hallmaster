@@ -183,6 +183,30 @@ export default class AlertService {
     });
   }
 
+  public static async restartsExhausted(clusterId: ClusterRow["id"], restarts: number) {
+    return this.exclusive(async () => {
+      const bot = await BotRepository.findFirstId();
+      if (bot === null) return;
+
+      const message = `Keeps stopping, HallMaster gave up after ${restarts} restarts`;
+      const active = await AlertRepository.findManyActive(bot.id, clusterId);
+      const crashLoop = active.find(({ kind }) => kind === "CRASH_LOOP");
+
+      if (crashLoop !== undefined) {
+        await AlertRepository.updateMessage(crashLoop.id, message);
+        return;
+      }
+
+      await this.raise({
+        botId: bot.id,
+        clusterId,
+        kind: "CRASH_LOOP",
+        message,
+        startedAt: new Date(),
+      });
+    });
+  }
+
   public static async deploymentFailed(clusterId: ClusterRow["id"], message: string) {
     return this.exclusive(async () => {
       const bot = await BotRepository.findFirstId();

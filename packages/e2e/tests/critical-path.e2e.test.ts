@@ -395,6 +395,23 @@ describe("cluster actions", () => {
     await page.getByRole("button", { name: "start cluster 01" }).click();
     await visible(row.getByText("running", { exact: true }));
   });
+
+  it("starts a crashed cluster again, until it is turned off", async () => {
+    await page.waitForTimeout(1_500);
+    docker("kill", `${BOT_ID}-0`);
+    expect(inspectContainer(0, "{{.State.Status}}")).toBe("exited");
+
+    await expect
+      .poll(() => inspectContainer(0, "{{.State.Status}}"), { timeout: 20_000, interval: 500 })
+      .toBe("running");
+
+    await page.goto("/settings");
+    await page.getByText("Restart the clusters automatically").click();
+    await visible(page.getByText("Automatic restart off"));
+
+    await page.goto("/clusters");
+    await visible(clusterRow(page, 0).getByText("running", { exact: true }));
+  });
 });
 
 describe("activity", () => {
