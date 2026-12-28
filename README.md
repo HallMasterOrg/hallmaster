@@ -99,7 +99,7 @@ client.login(process.env.DISCORD_BOT_TOKEN);
 
 ## Contributing
 
-Bug reports, tests, documentation and code are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how to send a change, what we accept and how fast we answer. The [good first issues](https://github.com/HallMasterOrg/hallmaster/labels/good%20first%20issue) are made for a first contribution. Report a security problem [by email](mailto:a1ex@a1ex.fr), not in an issue.
+Bug reports, tests, documentation and code are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how to send a change, what we accept and how fast we answer. The [good first issues](https://github.com/HallMasterOrg/hallmaster/labels/good%20first%20issue) are made for a first contribution. Report a security problem [by email](mailto:hallmaster@a1ex.fr), not in an issue.
 
 HallMaster is made by [a9ex](https://github.com/a9ex), [zowks](https://github.com/zowks) and [Ximaz](https://github.com/Ximaz). Thanks to [rajvveer](https://github.com/rajvveer) for [their contribution](https://github.com/HallMasterOrg/hallmaster/pull/188).
 
