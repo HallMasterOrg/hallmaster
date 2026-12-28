@@ -5,9 +5,8 @@
   import LiveQueryPing from "#lib/components/LiveQueryPing.svelte";
   import { getClustersStatsLive } from "#lib/remotes/clusters.remote.ts";
 
-  import CPU from "./components/CPU.svelte";
   import History from "./components/History.svelte";
-  import Memory from "./components/Memory.svelte";
+  import Live from "./components/Live.svelte";
 
   let range = $derived(
     ClusterStatsHistoryRangeSchema.safeParse(page.url.searchParams.get("range")).data,
@@ -43,8 +42,7 @@
     ]}
   >
     {#if range === undefined}
-      <CPU />
-      <Memory />
+      <Live />
     {:else}
       {#key range}
         <svelte:boundary>
