@@ -38,6 +38,14 @@ The tag is rolled back to as it is in the registry now: if it was pushed again s
 
 "Roll back automatically when a deploy fails", off by default, is set at the top of the page. A failed deployment already brings every cluster back to its previous container. When one of them cannot go back, HallMaster redeploys the last successful deployment of the saved image. If that one fails too, it stops there and the "deploy failed" alert stays.
 
+## Automatic restart
+
+A cluster that should run starts again when it stops on its own: after a crash, when it runs out of memory, or when the machine reboots. After a reboot, the clusters start one by one, each once the previous one is ready.
+
+HallMaster waits 5 seconds before the first restart, then 30 seconds, 1, 2 and 5 minutes. After 5 restarts in a row, it gives up and says so in the alert, because every restart counts against the daily session start limit of the bot. The count goes back to zero once the cluster has run for 10 minutes, or when you start it yourself.
+
+A cluster stopped with `docker stop` also starts again: stop it from the dashboard instead. A container that was removed is not created again. Turn the automatic restart off in the Restarts section of the settings.
+
 ## Deploy from your CI
 
 Once your CI has pushed a new tag of the bot image, it can ask HallMaster to deploy it. HallMaster pulls the tag of the image registered in the dashboard, with the saved credentials, then redeploys every cluster with it (stopped clusters stay stopped). Once every cluster runs it, the tag becomes the saved one. The webhook cannot change the registry, the image or the credentials, so a leaked token cannot run another image with your Discord token.

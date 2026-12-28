@@ -6,6 +6,7 @@
     GaugeIcon,
     HeartPulseIcon,
     NetworkIcon,
+    RotateCwIcon,
     VariableIcon,
     WebhookIcon,
   } from "@lucide/svelte";
@@ -27,6 +28,7 @@
   import Networks from "./components/Networks.svelte";
   import RedeployClusters from "./components/RedeployClusters.svelte";
   import Resources from "./components/Resources.svelte";
+  import Restarts from "./components/Restarts.svelte";
   import StatusPage from "./components/StatusPage.svelte";
   import WebhookToken from "./components/WebhookToken.svelte";
 
@@ -229,6 +231,20 @@
 
     {#snippet pending()}
       <div class="h-28 placeholder animate-pulse"></div>
+    {/snippet}
+
+    {#snippet failed(error, reset)}
+      <BoundaryFailed {error} {reset} />
+    {/snippet}
+  </svelte:boundary>
+</Section>
+
+<Section title="Restarts" icon={RotateCwIcon} hint="When a cluster stops on its own">
+  <svelte:boundary>
+    <Restarts {editable} />
+
+    {#snippet pending()}
+      <div class="h-14 placeholder animate-pulse"></div>
     {/snippet}
 
     {#snippet failed(error, reset)}

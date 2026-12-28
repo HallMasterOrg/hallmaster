@@ -383,6 +383,24 @@ export default class ClusterService {
     return this.get(id);
   }
 
+  public static async startStopped(id: ClusterId) {
+    return this.track([id], "STARTING", async () => {
+      const cluster = await this.findWithContainerId(id);
+      if (cluster.desiredStatus !== "RUNNING") return false;
+
+      const states = await DockerService.containerStates([cluster.containerId]);
+      if (states.get(cluster.containerId) !== "exited") return false;
+
+      await DockerService.startContainer(cluster.containerId);
+
+      return true;
+    });
+  }
+
+  public static async waitUntilReady(containerId: ClusterRow["containerId"]) {
+    await DockerService.waitUntilReady(containerId, await this.readiness());
+  }
+
   public static async stop(id: ClusterId) {
     const cluster = await ClusterRepository.findFirstContainerIdById(id);
     if (cluster === null) throw new NotFoundException({ message: `Cluster ${id} not found` });

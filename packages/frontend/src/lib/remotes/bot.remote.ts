@@ -6,6 +6,7 @@ import {
   EnvironmentSchema,
   HealthcheckSettingsSchema,
   ResourceLimitsSchema,
+  RestartSettingsSchema,
   UpdateClustersSchema,
 } from "@hallmaster/backend/schemas";
 import { isHttpError, redirect } from "@sveltejs/kit";
@@ -130,6 +131,12 @@ export const setupRuntime = form(
     redirect(303, "/layout");
   },
 );
+
+export const getRestartSettings = query(async () => unwrap(api().bot.restarts.$get(), botRequired));
+
+export const updateRestartSettings = command(RestartSettingsSchema, async (json) => {
+  getRestartSettings().set(await unwrap(api().bot.restarts.$put({ json }), botRequired));
+});
 
 export const getHealthcheck = query(async () => unwrap(api().bot.healthcheck.$get(), botRequired));
 

@@ -198,6 +198,8 @@ export default class ActivityService {
         return `stopped ${cluster}`;
       case "cluster.restart":
         return `restarted ${cluster}`;
+      case "cluster.auto-restart":
+        return `restarted ${cluster} after it stopped on its own`;
       case "cluster.remove":
         return `removed ${cluster}`;
       case "clusters.start":
@@ -265,6 +267,10 @@ export default class ActivityService {
         return ACTIVITIES[action].details.parse(details).commandChanged
           ? "changed the healthcheck command"
           : "updated the healthcheck timing";
+      case "bot.restarts":
+        return ACTIVITIES[action].details.parse(details).autoRestart
+          ? "turned on the automatic restart of the clusters"
+          : "turned off the automatic restart of the clusters";
       case "webhook.token":
         return "generated a new deploy webhook token";
       case "alerts.webhook.update":

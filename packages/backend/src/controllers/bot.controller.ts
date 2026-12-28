@@ -22,10 +22,12 @@ import {
   ResourcesSchema,
   ResourcesUpdateSchema,
 } from "#schemas/resources.schema";
+import { RestartSettingsSchema } from "#schemas/restart.schema";
 import BotService from "#services/bot.service";
 import HealthcheckService from "#services/healthcheck.service";
 import NetworkService from "#services/network.service";
 import ResourcesService from "#services/resources.service";
+import RestartService from "#services/restart.service";
 import ShardRecommendationService from "#services/shard-recommendation.service";
 
 const tags = ["Bot"];
@@ -715,6 +717,65 @@ const botController = new Hono()
       c.set("activity", { details: { networks: view.networks } });
 
       return c.json(view, 200);
+    },
+  )
+  .get(
+    "/restarts",
+    describeRoute({
+      tags,
+      description: "Get whether the clusters start again when they stop on their own",
+      responses: {
+        200: {
+          description: "OK",
+          content: {
+            "application/json": { schema: resolver(RestartSettingsSchema) },
+          },
+        },
+        404: {
+          description: "Not Found",
+          content: {
+            "application/json": {
+              schema: resolver(ApiErrorSchema),
+              example: { message: "Container image not found" },
+            },
+          },
+        },
+      },
+    }),
+    async (c) => c.json(await RestartService.getSettings(), 200),
+  )
+  .put(
+    "/restarts",
+    describeRoute({
+      tags,
+      description:
+        "Choose whether the clusters start again when they stop on their own. HallMaster waits longer before each try and gives up after 5 restarts",
+      responses: {
+        200: {
+          description: "OK",
+          content: {
+            "application/json": { schema: resolver(RestartSettingsSchema) },
+          },
+        },
+        404: {
+          description: "Not Found",
+          content: {
+            "application/json": {
+              schema: resolver(ApiErrorSchema),
+              example: { message: "Container image not found" },
+            },
+          },
+        },
+      },
+    }),
+    ...adminOnly,
+    ...activity("bot.restarts"),
+    validator("json", RestartSettingsSchema),
+    async (c) => {
+      const settings = await RestartService.updateSettings(c.req.valid("json"));
+      c.set("activity", { details: settings });
+
+      return c.json(settings, 200);
     },
   )
   .get(

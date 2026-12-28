@@ -42,6 +42,7 @@ const VIEWER_READS = [
   "GET /api/bot/profile",
   "GET /api/bot/recommended-shards",
   "GET /api/bot/resources",
+  "GET /api/bot/restarts",
   "GET /api/bot/webhook",
   "GET /api/clusters",
   "GET /api/clusters/outdated",

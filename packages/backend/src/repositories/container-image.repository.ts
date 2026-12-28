@@ -86,6 +86,21 @@ export default class ContainerImageRepository {
     });
   }
 
+  public static async findFirstAutoRestart() {
+    return prisma.containerImage.findFirst({ select: { autoRestart: true } });
+  }
+
+  public static async updateAutoRestart(autoRestart: ContainerImage["autoRestart"]) {
+    const containerImage = await this.findFirstId();
+    if (containerImage === null) return null;
+
+    return prisma.containerImage.update({
+      data: { autoRestart },
+      where: { id: containerImage.id },
+      select: { autoRestart: true },
+    });
+  }
+
   public static async updateTag(tag: ContainerImage["tag"]) {
     const containerImage = await this.findFirstId();
     if (containerImage === null) return null;

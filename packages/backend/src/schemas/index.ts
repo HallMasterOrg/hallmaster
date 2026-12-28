@@ -11,6 +11,7 @@ export * from "./healthcheck.schema";
 export * from "./network.schema";
 export * from "./proxy.schema";
 export * from "./resources.schema";
+export * from "./restart.schema";
 export * from "./status-page.schema";
 export * from "./status.schema";
 export * from "./user.schema";
