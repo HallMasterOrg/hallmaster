@@ -384,6 +384,21 @@ describe("cluster layout", () => {
   });
 });
 
+describe("cluster numbers", () => {
+  it("gives a new cluster the number of the one it replaces", async () => {
+    await page.goto("/layout");
+    await page.getByRole("button", { name: "Remove the cluster" }).first().click();
+    await page.getByRole("button", { name: "Add a cluster" }).click();
+
+    expect(await page.getByText(/^Cluster \d+$/).allTextContents()).toEqual([
+      "Cluster 00",
+      "Cluster 01",
+      "Cluster 00",
+    ]);
+    await page.goto("/clusters");
+  });
+});
+
 describe("cluster actions", () => {
   it("stops a cluster and starts it again", async () => {
     const row = clusterRow(page, 1);
@@ -856,6 +871,7 @@ describe("proxy", () => {
 
 describe("deployments", () => {
   let webhookToken: string;
+  const privateRegistry = () => page.getByRole("checkbox", { name: "Private registry" });
 
   beforeAll(() => {
     execFileSync("docker", ["rm", "--force", REGISTRY.name], { stdio: "ignore" });
@@ -881,12 +897,35 @@ describe("deployments", () => {
     await page.getByLabel("Container image url").fill(`${REGISTRY.address}/bot:v1`);
     await page.getByRole("button", { name: "Save the image" }).click();
     await visible(page.getByText("Image saved"));
+    expect(await privateRegistry().isChecked()).toBe(false);
 
     await page.getByRole("button", { name: "Regenerate webhook token" }).click();
     await page.getByRole("button", { name: "Confirm action" }).click();
     const token = page.getByLabel("Deploy webhook token");
     await expect.poll(() => token.inputValue(), { timeout: 5_000 }).toMatch(/^[\w-]{43}$/);
     webhookToken = await token.inputValue();
+  });
+
+  it("shows the private registry as it was saved", async () => {
+    await page.getByText("Private registry").click();
+    await page.getByLabel("Username").fill("ci");
+    await page.getByLabel("Password").fill("registry-password");
+    await page.getByRole("button", { name: "Save the image" }).click();
+    await expect.poll(() => page.getByLabel("Password").inputValue()).toBe("");
+    expect(await privateRegistry().isChecked()).toBe(true);
+    expect(await page.getByLabel("Username").inputValue()).toBe("ci");
+
+    await page.getByText("Private registry").click();
+    await page.getByLabel("Username").waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Save the image" }).click();
+    await expect
+      .poll(() => page.getByRole("button", { name: "Save the image" }).isEnabled())
+      .toBe(true);
+    expect(await privateRegistry().isChecked()).toBe(false);
+
+    await page.reload();
+    await visible(page.getByLabel("Container image url"));
+    expect(await privateRegistry().isChecked()).toBe(false);
   });
 
   it("refuses a CI with a wrong token", async () => {
