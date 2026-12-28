@@ -50,20 +50,22 @@ A cluster stopped with `docker stop` also starts again: stop it from the dashboa
 
 Once your CI has pushed a new tag of the bot image, it can ask HallMaster to deploy it. HallMaster pulls the tag of the image registered in the dashboard, with the saved credentials, then redeploys every cluster with it (stopped clusters stay stopped). Once every cluster runs it, the tag becomes the saved one. The webhook cannot change the registry, the image or the credentials, so a leaked token cannot run another image with your Discord token.
 
-Enable the webhook by generating a token in the settings of the dashboard and store it as a secret of your CI. HallMaster only keeps a hash of it, so it is shown once. Regenerating the token disables the previous one right away. Then call the backend once the image is pushed, and follow the deployment until it ends:
+Enable the webhook by generating a token in the settings of the dashboard and store it as a secret of your CI. HallMaster only keeps a hash of it, so it is shown once. Regenerating the token disables the previous one right away. Then call the webhook at the URL of your dashboard once the image is pushed, and follow the deployment until it ends:
 
 ```sh
-deployment=$(curl --fail-with-body -X POST http://your-backend:3000/api/webhooks/deploy \
+deployment=$(curl --fail-with-body -X POST https://hallmaster.example.com/api/webhooks/deploy \
   -H "Authorization: Bearer $HALLMASTER_WEBHOOK_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"tag": "'"$GIT_SHA"'"}' | jq -r .id)
 
-while status=$(curl -fs http://your-backend:3000/api/webhooks/deployments/$deployment \
+while status=$(curl -fs https://hallmaster.example.com/api/webhooks/deployments/$deployment \
   -H "Authorization: Bearer $HALLMASTER_WEBHOOK_TOKEN" | jq -r .status) && [ "$status" = RUNNING ]; do
   sleep 5
 done
 [ "$status" = SUCCEEDED ]
 ```
+
+The dashboard passes these two calls on to the backend, so the backend does not have to be reachable from your CI. If a reverse proxy restricts who can reach the dashboard, let `/api/webhooks/*` through.
 
 `POST /api/webhooks/deploy` answers:
 
@@ -76,6 +78,7 @@ done
 | `404` | The tag is not in the registry: it was not pushed (or not fully pushed) yet, or it has a typo. |
 | `409` | The bot is not set up in the dashboard yet, or another operation is running on the clusters. |
 | `424` | Docker could not pull the tag, or the registry refused the saved credentials. |
+| `502` | The dashboard could not reach the backend. |
 
 `GET /api/webhooks/deployments/{id}` gives its `status`: `RUNNING`, `SUCCEEDED` or `FAILED` with a `message`. The id stays valid after a restart of the backend, as long as the deployment is among the last 100. A deployment the restart interrupted ends as `FAILED` with "Interrupted by a restart", and the clusters go back to their previous containers.
 

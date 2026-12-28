@@ -18,7 +18,7 @@ When a new version is out, the dashboard tells the owner and the admins and link
 | Backend | `127.0.0.1:3000` | `HALLMASTER_BACKEND_HOST`, `HALLMASTER_BACKEND_PORT` |
 | PostgreSQL | `127.0.0.1:5432` | `HALLMASTER_DATABASE_PORT` |
 
-The backend mounts the Docker socket to manage the containers of your bot, so whoever controls the backend controls Docker on the host. To let a remote CI call it, put it behind a reverse proxy with HTTPS.
+The backend mounts the Docker socket to manage the containers of your bot, so whoever controls the backend controls Docker on the host. Keep it on `127.0.0.1`: a remote CI [deploys through the dashboard](deployments.md#deploy-from-your-ci).
 
 The backend also reads its optional settings from `.env`. They are listed in [`packages/backend/.env.example`](../packages/backend/.env.example).
 

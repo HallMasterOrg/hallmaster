@@ -106,7 +106,7 @@ function pushBotImage(tag: string) {
 
 async function deployFromCI(token: string, tag: string) {
   const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
-  const started = await fetch(`${inject("apiURL")}/api/webhooks/deploy`, {
+  const started = await fetch(`${inject("baseURL")}/api/webhooks/deploy`, {
     method: "POST",
     headers,
     body: JSON.stringify({ tag }),
@@ -117,7 +117,7 @@ async function deployFromCI(token: string, tag: string) {
   await expect
     .poll(
       async () => {
-        const response = await fetch(`${inject("apiURL")}/api/webhooks/deployments/${id}`, {
+        const response = await fetch(`${inject("baseURL")}/api/webhooks/deployments/${id}`, {
           headers,
         });
 
@@ -887,6 +887,16 @@ describe("deployments", () => {
     const token = page.getByLabel("Deploy webhook token");
     await expect.poll(() => token.inputValue(), { timeout: 5_000 }).toMatch(/^[\w-]{43}$/);
     webhookToken = await token.inputValue();
+  });
+
+  it("refuses a CI with a wrong token", async () => {
+    const response = await fetch(`${inject("baseURL")}/api/webhooks/deploy`, {
+      method: "POST",
+      headers: { Authorization: "Bearer wrong", "Content-Type": "application/json" },
+      body: JSON.stringify({ tag: "v1" }),
+    });
+
+    expect(response.status).toBe(401);
   });
 
   it("lists the tags deployed by the CI, the last one live", async () => {
