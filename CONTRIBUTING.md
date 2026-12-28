@@ -95,6 +95,12 @@ refactor(backend): unify buffered and streamed log methods
 - Reference related issues when applicable (e.g. `Closes #42`)
 - Run the checks below before pushing; the CI runs the same ones
 
+## Releases
+
+A maintainer releases a new version by pushing a tag from `main`, such as `v0.1.0`. The `Release` workflow publishes the Docker images, then creates the GitHub release with the installation files and the list of merged pull requests. The tag is the only place where the version is written.
+
+We follow [semantic versioning](https://semver.org/): a patch for fixes, a minor for new features. Before `1.0.0`, a minor can also change something that needs an action when you update.
+
 ## Code style and checks
 
 Both packages use [oxlint](https://oxc.rs/docs/guide/usage/linter) and [oxfmt](https://oxc.rs/docs/guide/usage/formatter). `pnpm format` fixes the formatting.
