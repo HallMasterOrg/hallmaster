@@ -13,4 +13,5 @@ export * from "./proxy.schema";
 export * from "./resources.schema";
 export * from "./status-page.schema";
 export * from "./status.schema";
+export * from "./update.schema";
 export * from "./user.schema";

@@ -53,6 +53,9 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 
+ARG VERSION=""
+ENV APP_VERSION=$VERSION
+
 EXPOSE 3000
 
 ENTRYPOINT [ "npm", "run", "start:prod" ]

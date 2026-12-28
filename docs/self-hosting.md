@@ -8,6 +8,8 @@ The [installation](../README.md#installation) gets HallMaster running. This page
 
 Run `docker compose pull`, then `docker compose up -d`. The database is migrated when the backend starts, and the clusters of your bot keep running. To stay on a version, set `HALLMASTER_VERSION` in `.env`.
 
+When a new version is out, the dashboard tells the owner and the admins and links to its release notes. To find out, the backend asks the GitHub API at most every 6 hours, or every 30 minutes while GitHub does not answer. Set `UPDATE_CHECK=false` in `.env` to turn it off.
+
 ## Ports
 
 | Service | Address | To change it, set in `.env` |

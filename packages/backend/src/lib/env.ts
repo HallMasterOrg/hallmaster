@@ -19,6 +19,11 @@ const EnvironmentSchema = z.object({
   PROXY_IMAGE: z.string().min(1).default("ghcr.io/hallmasterorg/hallmaster-discord-proxy:latest"),
   PROXY_UPSTREAM_URL: z.url().optional(),
   PROXY_STATS_INTERVAL_SECONDS: z.coerce.number().int().positive().default(5),
+  APP_VERSION: z
+    .string()
+    .default("")
+    .transform((version) => version.replace(/^v/, "") || null),
+  UPDATE_CHECK: z.stringbool().default(true),
 });
 
 const env = EnvironmentSchema.parse(process.env);
