@@ -84,6 +84,20 @@ export class LayoutManager {
     );
   }
 
+  public get ids(): number[] {
+    const taken = new Set(
+      this.clusters.filter(({ state }) => state !== "deleted").map(({ id }) => id),
+    );
+    let next = 0;
+
+    return this.clusters.map(({ id }) => {
+      if (id !== undefined) return id;
+
+      while (taken.has(next)) next++;
+      return next++;
+    });
+  }
+
   public get savedShards(): number {
     return this.data.flatMap(({ shardIds }) => shardIds).length;
   }

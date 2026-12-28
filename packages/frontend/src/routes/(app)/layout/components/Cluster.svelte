@@ -23,7 +23,7 @@
 
 <Widget
   icon={ContainerIcon}
-  title={`Cluster ${String(index).padStart(2, "0")}`}
+  title={`Cluster ${String(layout.ids[index]).padStart(2, "0")}`}
   value={cluster
     .shards!.values()
     .filter((state) => state !== "deleted")
