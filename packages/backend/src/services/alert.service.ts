@@ -1,10 +1,12 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { NotFoundException } from "#exceptions/http-exceptions";
 import type { Alert as AlertRow, Cluster as ClusterRow } from "#prisma/client";
 import AlertRepository from "#repositories/alert.repository";
 import BotRepository from "#repositories/bot.repository";
 import ClusterRepository from "#repositories/cluster.repository";
 import type { Alert, AlertKind, AlertsQuery } from "#schemas/alert.schema";
+import { ClusterLogsSchema, type ClusterLogs } from "#schemas/cluster.schema";
 import type { DockerEvent } from "#schemas/docker.schema";
 
 import AlertWebhookService from "./alert-webhook.service";
@@ -21,6 +23,10 @@ const CRASH_LOOP_EXITS = 3;
 const CRASH_LOOP_WINDOW = 10 * 60_000;
 const RECONCILE_INTERVAL = 30_000;
 const MAX_RECONNECT_DELAY = 30_000;
+const LOG_LINES = 50;
+const LOG_LINE_LENGTH = 1_000;
+const LOGS_RETENTION = 30 * 24 * 60 * 60_000;
+const PURGE_INTERVAL = 60 * 60_000;
 
 export default class AlertService {
   private static readonly exits = new Map<ClusterRow["id"], number[]>();
@@ -37,8 +43,30 @@ export default class AlertService {
     console.error("Alert monitoring failed", error);
   }
 
-  private static async raise(alert: NewAlert) {
-    const created = await AlertRepository.create(alert);
+  public static async lastLogs(containerId: ClusterRow["containerId"]): Promise<ClusterLogs> {
+    try {
+      const logs = await DockerService.containerLogs(containerId, {
+        tail: LOG_LINES,
+        stdout: true,
+        stderr: true,
+        timestamps: true,
+        follow: false,
+      });
+
+      return logs.map((log) => ({
+        ...log,
+        content: log.content.replaceAll("\0", "").slice(0, LOG_LINE_LENGTH),
+      }));
+    } catch (error) {
+      this.report(error);
+
+      return [];
+    }
+  }
+
+  private static async raise(alert: NewAlert, containerId?: ClusterRow["containerId"]) {
+    const logs = containerId === undefined ? [] : await this.lastLogs(containerId);
+    const created = await AlertRepository.create(alert, logs);
     AlertWebhookService.alertRaised(alert.botId, created);
   }
 
@@ -56,10 +84,12 @@ export default class AlertService {
   private static toAlert({
     startedAt,
     resolvedAt,
+    logs,
     ...alert
-  }: Omit<AlertRow, "botId" | "shardIds">): Alert {
+  }: Omit<AlertRow, "botId" | "shardIds"> & { logs: { alertId: string } | null }): Alert {
     return {
       ...alert,
+      hasLogs: logs !== null,
       startedAt: startedAt.toISOString(),
       resolvedAt: resolvedAt?.toISOString() ?? null,
     };
@@ -72,6 +102,17 @@ export default class AlertService {
     const alerts = await AlertRepository.findMany(bot.id, query);
 
     return alerts.map((alert) => this.toAlert(alert));
+  }
+
+  public static async getLogs(id: Alert["id"]): Promise<ClusterLogs> {
+    const logs = await AlertRepository.findLogs(id);
+    if (logs === null) throw new NotFoundException({ message: "Alert logs not found" });
+
+    return ClusterLogsSchema.parse(logs.lines);
+  }
+
+  private static async purgeLogs() {
+    await AlertRepository.deleteLogsBefore(new Date(Date.now() - LOGS_RETENTION));
   }
 
   private static recordExit(id: ClusterRow["id"], at: number) {
@@ -99,7 +140,10 @@ export default class AlertService {
     const active = await AlertRepository.findManyActive(botId, cluster.id);
     const kinds = new Set(active.map(({ kind }) => kind));
     const raise = (kind: AlertKind, message: string) =>
-      this.raise({ botId, clusterId: cluster.id, kind, message, startedAt: at });
+      this.raise(
+        { botId, clusterId: cluster.id, kind, message, startedAt: at },
+        cluster.containerId,
+      );
 
     if (this.recordExit(cluster.id, at.getTime()) >= CRASH_LOOP_EXITS && !kinds.has("CRASH_LOOP")) {
       await raise(
@@ -150,14 +194,17 @@ export default class AlertService {
 
       switch (event.Action) {
         case "oom":
-          await this.raise({
-            botId: bot.id,
-            clusterId: cluster.id,
-            kind: "OOM_KILLED",
-            message: "Killed after running out of memory",
-            startedAt: at,
-            resolvedAt: at,
-          });
+          await this.raise(
+            {
+              botId: bot.id,
+              clusterId: cluster.id,
+              kind: "OOM_KILLED",
+              message: "Killed after running out of memory",
+              startedAt: at,
+              resolvedAt: at,
+            },
+            cluster.containerId,
+          );
           return;
         case "start":
         case "restart": {
@@ -207,7 +254,11 @@ export default class AlertService {
     });
   }
 
-  public static async deploymentFailed(clusterId: ClusterRow["id"], message: string) {
+  public static async deploymentFailed(
+    clusterId: ClusterRow["id"],
+    message: string,
+    logs: ClusterLogs = [],
+  ) {
     return this.exclusive(async () => {
       const bot = await BotRepository.findFirstId();
       if (bot === null) return;
@@ -218,13 +269,10 @@ export default class AlertService {
         active.filter(({ kind }) => kind === "DEPLOY_FAILED").map(({ id }) => id),
         now,
       );
-      await AlertRepository.create({
-        botId: bot.id,
-        clusterId,
-        kind: "DEPLOY_FAILED",
-        message,
-        startedAt: now,
-      });
+      await AlertRepository.create(
+        { botId: bot.id, clusterId, kind: "DEPLOY_FAILED", message, startedAt: now },
+        logs,
+      );
     });
   }
 
@@ -307,13 +355,16 @@ export default class AlertService {
       !active.some(({ kind }) => kind === "STOPPED" || kind === "CRASH_LOOP");
 
     if (stopped) {
-      await this.raise({
-        botId,
-        clusterId: cluster.id,
-        kind: "STOPPED",
-        message: `Container is ${state}`,
-        startedAt: now,
-      });
+      await this.raise(
+        {
+          botId,
+          clusterId: cluster.id,
+          kind: "STOPPED",
+          message: `Container is ${state}`,
+          startedAt: now,
+        },
+        cluster.containerId,
+      );
     }
 
     return [];
@@ -380,12 +431,16 @@ export default class AlertService {
     const interval = setInterval(() => {
       this.reconcile().catch((error: unknown) => this.report(error));
     }, RECONCILE_INTERVAL);
+    const purge = setInterval(() => {
+      this.purgeLogs().catch((error: unknown) => this.report(error));
+    }, PURGE_INTERVAL);
 
     void this.listen(controller.signal);
 
     return () => {
       controller.abort();
       clearInterval(interval);
+      clearInterval(purge);
     };
   }
 }

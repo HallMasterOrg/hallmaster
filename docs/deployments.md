@@ -46,6 +46,10 @@ HallMaster waits 5 seconds before the first restart, then 30 seconds, 1, 2 and 5
 
 A cluster stopped with `docker stop` also starts again: stop it from the dashboard instead. A container that was removed is not created again. Turn the automatic restart off in the Restarts section of the settings.
 
+## Logs of an alert
+
+HallMaster keeps the last 50 log lines of the cluster with the alert when it crashes, runs out of memory or fails to deploy, so you can still read them once the container is replaced. Open them from the Alerts page. They are deleted after 30 days, and they are never posted to Discord: the message only links to the dashboard.
+
 ## Deploy from your CI
 
 Once your CI has pushed a new tag of the bot image, it can ask HallMaster to deploy it. HallMaster pulls the tag of the image registered in the dashboard, with the saved credentials, then redeploys every cluster with it (stopped clusters stay stopped). Once every cluster runs it, the tag becomes the saved one. The webhook cannot change the registry, the image or the credentials, so a leaked token cannot run another image with your Discord token.

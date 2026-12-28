@@ -39,6 +39,7 @@ export const DiscordErrorSchema = z.object({
 
 export type DiscordEmbed = {
   title: string;
+  url?: string;
   description?: string;
   color: number;
   timestamp?: string;

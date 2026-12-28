@@ -1,5 +1,5 @@
 import { command, form, query } from "$app/server";
-import { UpdateAlertWebhookSchema } from "@hallmaster/backend/schemas";
+import { AlertIdSchema, UpdateAlertWebhookSchema } from "@hallmaster/backend/schemas";
 import { redirect } from "@sveltejs/kit";
 
 import { api, fallbackOn401, loginRequired, unwrap } from "#lib/server/api.ts";
@@ -10,6 +10,10 @@ export const getAlerts = query(async () =>
 
 export const getActiveAlerts = query(async () =>
   unwrap(api().alerts.$get({ query: { active: "true" } }), fallbackOn401([])),
+);
+
+export const getAlertLogs = query(AlertIdSchema.shape.id, async (id) =>
+  unwrap(api().alerts[":id"].logs.$get({ param: { id } }), loginRequired),
 );
 
 export const getAlertWebhook = query(async () =>

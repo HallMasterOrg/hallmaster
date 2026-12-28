@@ -1,5 +1,6 @@
 import prisma from "#lib/database";
 import type { Alert } from "#prisma/client";
+import type { ClusterLogs } from "#schemas/cluster.schema";
 
 export default class AlertRepository {
   private static readonly DEFAULT_SELECT = {
@@ -14,6 +15,7 @@ export default class AlertRepository {
   public static async create(
     data: Pick<Alert, "botId" | "clusterId" | "kind" | "message" | "startedAt"> &
       Partial<Pick<Alert, "resolvedAt">>,
+    logs: ClusterLogs = [],
   ) {
     const cluster =
       data.clusterId === null
@@ -24,7 +26,11 @@ export default class AlertRepository {
           });
 
     return prisma.alert.create({
-      data: { ...data, shardIds: cluster?.shardIds ?? [] },
+      data: {
+        ...data,
+        shardIds: cluster?.shardIds ?? [],
+        logs: logs.length === 0 ? undefined : { create: { lines: logs } },
+      },
       select: this.DEFAULT_SELECT,
     });
   }
@@ -52,7 +58,7 @@ export default class AlertRepository {
         botId,
         ...(active === undefined ? {} : { resolvedAt: active ? null : { not: null } }),
       },
-      select: this.DEFAULT_SELECT,
+      select: { ...this.DEFAULT_SELECT, logs: { select: { alertId: true } } },
       orderBy: [{ resolvedAt: { sort: "desc", nulls: "first" } }, { startedAt: "desc" }],
       take: limit,
     });
@@ -64,6 +70,14 @@ export default class AlertRepository {
       select: { clusterId: true, kind: true, shardIds: true, startedAt: true, resolvedAt: true },
       orderBy: { startedAt: "asc" },
     });
+  }
+
+  public static async findLogs(id: Alert["id"]) {
+    return prisma.alertLogs.findUnique({ where: { alertId: id }, select: { lines: true } });
+  }
+
+  public static async deleteLogsBefore(date: Date) {
+    await prisma.alertLogs.deleteMany({ where: { alert: { startedAt: { lt: date } } } });
   }
 
   public static async updateMessage(id: Alert["id"], message: Alert["message"]) {

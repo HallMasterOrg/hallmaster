@@ -8,6 +8,7 @@ const EnvironmentSchema = z.object({
     .regex(/^(\d{17,20})?$/, "Use the Discord ID of your account")
     .default(""),
   PORT: z.coerce.number().int().positive().default(3000),
+  ORIGIN: z.url({ protocol: /^https?$/ }).optional(),
   DISCORD_CLIENT_ID: z.string(),
   DISCORD_CLIENT_SECRET: z.string(),
   DISCORD_URL: z.url().default("https://discord.com"),

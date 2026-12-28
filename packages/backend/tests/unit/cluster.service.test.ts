@@ -25,6 +25,7 @@ vi.mock("#services/alert.service", () => ({
   default: {
     deployed: vi.fn(),
     deploymentFailed: vi.fn(),
+    lastLogs: vi.fn(),
   },
 }));
 
@@ -110,6 +111,8 @@ const containerImage = {
   networks: [],
 };
 
+const LOGS = [{ content: "Error: boom", stream: "STDERR" as const }];
+
 const CREATED_AT = new Date("2026-09-01T00:00:00Z");
 const STOPPED_AT = new Date("2026-12-01T00:00:00Z");
 
@@ -162,6 +165,7 @@ beforeEach(() => {
   vi.mocked(DockerService.imageLabelNames).mockResolvedValue([]);
   vi.mocked(AlertService.deployed).mockResolvedValue(undefined);
   vi.mocked(AlertService.deploymentFailed).mockResolvedValue(undefined);
+  vi.mocked(AlertService.lastLogs).mockResolvedValue(LOGS);
 });
 
 afterEach(async () => {
@@ -638,6 +642,7 @@ describe("cluster layout update", () => {
     expect(AlertService.deploymentFailed).toHaveBeenCalledWith(
       0,
       "Did not start: the container exited with code 1",
+      LOGS,
     );
     expect(DockerService.startContainer).toHaveBeenCalledWith("container-bot-1");
     expect(AlertService.deployed).toHaveBeenCalledWith([1]);
@@ -848,6 +853,7 @@ describe("cluster redeploy", () => {
     expect(AlertService.deploymentFailed).toHaveBeenCalledWith(
       2,
       "Could not run docker.io/library/alpine:2.0: the container exited with code 1. Every cluster went back to the previous version",
+      LOGS,
     );
     expect(ActivityService.recordBySystem).toHaveBeenCalledWith({
       action: "clusters.rollback",
@@ -873,6 +879,7 @@ describe("cluster redeploy", () => {
     expect(AlertService.deploymentFailed).toHaveBeenCalledWith(
       2,
       "Could not run docker.io/library/alpine:2.0: the container exited with code 1. Some clusters could not go back to the previous version",
+      LOGS,
     );
   });
 

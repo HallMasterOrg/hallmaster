@@ -5,7 +5,8 @@ import activity from "#middlewares/activity.middleware";
 import authMiddlewares, { adminOnly } from "#middlewares/auth.middlware";
 import validator from "#middlewares/validator.middleware";
 import { AlertWebhookSchema, UpdateAlertWebhookSchema } from "#schemas/alert-webhook.schema";
-import { AlertsQuerySchema, AlertsSchema } from "#schemas/alert.schema";
+import { AlertIdSchema, AlertsQuerySchema, AlertsSchema } from "#schemas/alert.schema";
+import { ClusterLogsSchema } from "#schemas/cluster.schema";
 import { ApiErrorSchema } from "#schemas/error.schema";
 import AlertWebhookService from "#services/alert-webhook.service";
 import AlertService from "#services/alert.service";
@@ -48,6 +49,36 @@ const alertController = new Hono()
       const alerts = await AlertService.getAll(c.req.valid("query"));
 
       return c.json(alerts, 200);
+    },
+  )
+  .get(
+    "/:id/logs",
+    describeRoute({
+      tags,
+      description: "Get the last log lines of the cluster when the alert was raised",
+      responses: {
+        200: {
+          description: "OK",
+          content: {
+            "application/json": { schema: resolver(ClusterLogsSchema) },
+          },
+        },
+        404: {
+          description: "Not Found",
+          content: {
+            "application/json": {
+              schema: resolver(ApiErrorSchema),
+              example: { message: "Alert logs not found" },
+            },
+          },
+        },
+      },
+    }),
+    validator("param", AlertIdSchema),
+    async (c) => {
+      const logs = await AlertService.getLogs(c.req.valid("param").id);
+
+      return c.json(logs, 200);
     },
   )
   .get(

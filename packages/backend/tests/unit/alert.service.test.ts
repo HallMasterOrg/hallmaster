@@ -13,6 +13,7 @@ import DockerService from "#services/docker.service";
 vi.mock("#repositories/alert.repository", () => ({
   default: {
     create: vi.fn(),
+    findLogs: vi.fn(),
     findFirstActiveByKind: vi.fn(),
     findMany: vi.fn(),
     findManyActive: vi.fn(),
@@ -43,6 +44,7 @@ vi.mock("#services/alert-webhook.service", () => ({
 
 vi.mock("#services/docker.service", () => ({
   default: {
+    containerLogs: vi.fn(),
     containerStartedAt: vi.fn(),
     containerStates: vi.fn(),
   },
@@ -113,6 +115,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date(2026, 0, ++day));
 
   alerts = [];
+  vi.mocked(DockerService.containerLogs).mockResolvedValue([]);
   vi.mocked(BotRepository.findFirstId).mockResolvedValue({ id: "bot" });
   vi.mocked(BotRepository.findFirst).mockResolvedValue({ id: "bot", totalShards: 2 });
   vi.mocked(AlertRepository.create).mockImplementation((data) => {
@@ -317,10 +320,13 @@ describe("reconcile", () => {
 
     await AlertService.reconcile();
 
-    expect(alerts).toEqual([
-      expect.objectContaining({ clusterId: 0, kind: "STOPPED", message: "Container is exited" }),
-      expect.objectContaining({ clusterId: 1, kind: "STOPPED", message: REMOVED }),
-    ]);
+    expect(alerts).toHaveLength(2);
+    expect(alerts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ clusterId: 0, kind: "STOPPED", message: "Container is exited" }),
+        expect.objectContaining({ clusterId: 1, kind: "STOPPED", message: REMOVED }),
+      ]),
+    );
   });
 
   it("keeps the crash loop alone for a cluster that stays down after it", async () => {
@@ -542,6 +548,50 @@ describe("shards recommended by Discord", () => {
     await AlertService.shardsRecommended(4);
 
     expect(AlertRepository.findFirstActiveByKind).not.toHaveBeenCalled();
+  });
+});
+
+describe("AlertService logs", () => {
+  const log = { content: "Error: boom", stream: "STDERR" as const, timestamp: "2026-01-01" };
+  const keptLogs = () => vi.mocked(AlertRepository.create).mock.calls.map(([, logs]) => logs);
+
+  it("keeps the last lines of the cluster with the alert", async () => {
+    givenClusters([{ id: 0 }]);
+    vi.mocked(DockerService.containerLogs).mockResolvedValue([log]);
+
+    await AlertService.handle(event("die", 0));
+
+    expect(DockerService.containerLogs).toHaveBeenCalledWith(
+      "container-0",
+      expect.objectContaining({ tail: 50, follow: false }),
+    );
+    expect(keptLogs()).toEqual([[log]]);
+  });
+
+  it("cuts the long lines and drops the characters PostgreSQL refuses", async () => {
+    vi.mocked(DockerService.containerLogs).mockResolvedValue([
+      { ...log, content: `\0${"a".repeat(2_000)}` },
+    ]);
+
+    expect(await AlertService.lastLogs("container-0")).toEqual([
+      { ...log, content: "a".repeat(1_000) },
+    ]);
+  });
+
+  it("raises the alert without logs when Docker cannot read them", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    givenClusters([{ id: 0 }]);
+    vi.mocked(DockerService.containerLogs).mockRejectedValue(new Error("no such container"));
+
+    await AlertService.handle(event("die", 0));
+
+    expect(keptLogs()).toEqual([[]]);
+  });
+
+  it("answers 404 when no logs were kept", async () => {
+    vi.mocked(AlertRepository.findLogs).mockResolvedValue(null);
+
+    await expect(AlertService.getLogs("alert-0")).rejects.toMatchObject({ status: 404 });
   });
 });
 
