@@ -287,6 +287,16 @@ describe("cluster streams", () => {
     expect(log).toMatchObject({ content: expect.any(String), stream: expect.any(String) });
   });
 
+  it("streams the logs of a stopped cluster once it starts again", async () => {
+    await call("/clusters/0/stop", { method: "POST" });
+    const stream = await openEvents("/clusters/0/logs/sse", token);
+    await call("/clusters/0/start", { method: "POST" });
+
+    const [log] = await stream.read(1);
+
+    expect(log).toMatchObject({ content: expect.any(String), stream: expect.any(String) });
+  });
+
   it("refuses to stream an unknown cluster", async () => {
     const response = await request("/clusters/42/stats/sse", { token });
 

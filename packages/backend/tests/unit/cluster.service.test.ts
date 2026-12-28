@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { Readable } from "node:stream";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -357,13 +358,63 @@ describe("unknown cluster", () => {
 
   it.each([
     ["read its logs", () => ClusterService.logs(7, { tail: "all" })],
-    ["stream its logs", () => ClusterService.streamLogs(7)],
+    ["stream its logs", () => ClusterService.streamLogs(7, new AbortController().signal)],
     ["start it", () => ClusterService.start(7)],
     ["stop it", () => ClusterService.stop(7)],
     ["restart it", () => ClusterService.restart(7)],
   ])("refuses to %s", async (_case, action) => {
     await expect(action()).rejects.toMatchObject({ status: 404, message: "Cluster 7 not found" });
     expect(ClusterRepository.updateDesiredStatusById).not.toHaveBeenCalled();
+  });
+});
+
+describe("log stream", () => {
+  const line = (content: string, timestamp: string) => ({ content, stream: "STDOUT", timestamp });
+
+  it("follows the cluster into its next container without repeating a line", async () => {
+    vi.useFakeTimers();
+    const last = line("bye", "2026-12-01T00:00:01.5Z");
+    const next = line("hello", "2026-12-01T00:00:01.9Z");
+    vi.mocked(ClusterRepository.findFirstContainerIdById)
+      .mockResolvedValueOnce({ containerId: "old" })
+      .mockResolvedValueOnce({ containerId: "old" })
+      .mockResolvedValueOnce({ containerId: "new" })
+      .mockResolvedValueOnce(null);
+    vi.mocked(DockerService.containerStates)
+      .mockResolvedValueOnce(new Map([["old", "exited"]]))
+      .mockResolvedValueOnce(new Map([["new", "running"]]));
+    vi.mocked(DockerService.streamContainerLogs)
+      .mockResolvedValueOnce(Readable.from([last]))
+      .mockResolvedValueOnce(Readable.from([last, next]));
+
+    const received = (async () => {
+      const logs = [];
+      for await (const log of await ClusterService.streamLogs(0, new AbortController().signal)) {
+        logs.push(log);
+      }
+
+      return logs;
+    })();
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(await received).toEqual([last, next]);
+    expect(DockerService.streamContainerLogs).toHaveBeenLastCalledWith(
+      "new",
+      expect.objectContaining({ since: Date.parse("2026-12-01T00:00:01Z") / 1000 }),
+    );
+    vi.useRealTimers();
+  });
+
+  it("stops once nobody listens", async () => {
+    const controller = new AbortController();
+    vi.mocked(ClusterRepository.findFirstContainerIdById).mockResolvedValue({ containerId: "old" });
+    vi.mocked(DockerService.streamContainerLogs).mockResolvedValueOnce(Readable.from([]));
+
+    const logs = await ClusterService.streamLogs(0, controller.signal);
+    const next = logs.next();
+    controller.abort();
+
+    await expect(next).rejects.toMatchObject({ name: "AbortError" });
   });
 });
 

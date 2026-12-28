@@ -415,7 +415,7 @@ const clusterController = new Hono<AuthEnv>()
     "/:id/logs/sse",
     describeRoute({
       tags,
-      description: "Stream cluster logs",
+      description: "Stream the logs of a cluster, across its restarts and deployments",
       responses: {
         200: {
           description: "Server-Sent Events with cluster logs",
@@ -446,11 +446,12 @@ const clusterController = new Hono<AuthEnv>()
     validator("param", ClusterIdParamSchema),
     async (c) => {
       const param = c.req.valid("param");
-      const logs = await ClusterService.streamLogs(param.id);
+      const controller = new AbortController();
+      const logs = await ClusterService.streamLogs(param.id, controller.signal);
 
       return streamSSE(c, async (stream) => {
         stream.onAbort(() => {
-          logs.destroy();
+          controller.abort();
         });
 
         try {
