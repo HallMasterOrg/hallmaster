@@ -1,15 +1,24 @@
 <script lang="ts">
+  import type { ClustersStatsHistory } from "@hallmaster/backend/schemas";
   import { MemoryStickIcon } from "@lucide/svelte";
-  import { onMount, type ComponentProps } from "svelte";
+  import { onMount } from "svelte";
 
   import LiveAreaStackChart from "#lib/components/LiveAreaStackChart.svelte";
   import Widget from "#lib/components/Widget.svelte";
   import { getClustersStatsLive } from "#lib/remotes/clusters.remote.ts";
+  import clusterSeries, { clusterLabel, type SeriesPoint } from "#lib/utils/clusterSeries.ts";
   import follow from "#lib/utils/follow.ts";
   import formatBytes from "#lib/utils/formatBytes.ts";
   import handleLiveError from "#lib/utils/handleLiveError.ts";
 
-  let value = $state<ComponentProps<LiveAreaStackChart["value"]>>();
+  interface Props {
+    history: ClustersStatsHistory | null;
+  }
+
+  let { history }: Props = $props();
+
+  let value = $state.raw<Record<string, SeriesPoint>>();
+  let past = $derived(clusterSeries(history, ({ memory }) => memory.usage));
 
   onMount(() => {
     let unmounted = false;
@@ -18,7 +27,7 @@
         if (unmounted) break;
         value = Object.fromEntries(
           Object.entries(stats).map(([key, { memory }]) => [
-            `Cluster ${key.padStart(2, "0")}`,
+            clusterLabel(key),
             { date, value: memory.usage },
           ]),
         );
@@ -38,6 +47,7 @@
 <Widget icon={MemoryStickIcon} title="Memory" value={formatBytes(sum)}>
   <LiveAreaStackChart
     {value}
+    history={past}
     x="date"
     y="value"
     axis={false}

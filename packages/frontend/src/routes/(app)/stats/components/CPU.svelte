@@ -1,15 +1,24 @@
 <script lang="ts">
+  import type { ClustersStatsHistory } from "@hallmaster/backend/schemas";
   import { CpuIcon } from "@lucide/svelte";
-  import { onMount, type ComponentProps } from "svelte";
+  import { onMount } from "svelte";
 
   import LiveAreaStackChart from "#lib/components/LiveAreaStackChart.svelte";
   import Widget from "#lib/components/Widget.svelte";
   import { getClustersStatsLive } from "#lib/remotes/clusters.remote.ts";
+  import clusterSeries, { clusterLabel, type SeriesPoint } from "#lib/utils/clusterSeries.ts";
   import follow from "#lib/utils/follow.ts";
   import formatPercentage from "#lib/utils/formatPercentage.ts";
   import handleLiveError from "#lib/utils/handleLiveError.ts";
 
-  let value = $state<ComponentProps<LiveAreaStackChart["value"]>>();
+  interface Props {
+    history: ClustersStatsHistory | null;
+  }
+
+  let { history }: Props = $props();
+
+  let value = $state.raw<Record<string, SeriesPoint>>();
+  let past = $derived(clusterSeries(history, ({ cpuPercentage }) => cpuPercentage / 100));
 
   onMount(() => {
     let unmounted = false;
@@ -18,7 +27,7 @@
         if (unmounted) break;
         value = Object.fromEntries(
           Object.entries(stats).map(([key, { cpuPercentage }]) => [
-            `Cluster ${key.padStart(2, "0")}`,
+            clusterLabel(key),
             { date, value: cpuPercentage / 100 },
           ]),
         );
@@ -38,6 +47,7 @@
 <Widget icon={CpuIcon} title="CPU" value={formatPercentage(sum)}>
   <LiveAreaStackChart
     {value}
+    history={past}
     x="date"
     y="value"
     axis={false}
