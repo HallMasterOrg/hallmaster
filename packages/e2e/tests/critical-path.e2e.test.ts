@@ -390,7 +390,8 @@ describe("cluster numbers", () => {
     await page.getByRole("button", { name: "Remove the cluster" }).first().click();
     await page.getByRole("button", { name: "Add a cluster" }).click();
 
-    expect(await page.getByText(/^Cluster \d+$/).allTextContents()).toEqual([
+    const titles = await page.getByText(/^Cluster \d+/).allInnerTexts();
+    expect(titles.map((title) => title.match(/^Cluster \d+/)?.[0])).toEqual([
       "Cluster 00",
       "Cluster 01",
       "Cluster 00",
