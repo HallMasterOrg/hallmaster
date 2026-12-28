@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import AlertService from "#services/alert.service";
@@ -67,12 +69,22 @@ beforeEach(async () => {
 });
 
 describe("alerts", () => {
-  it("raises an alert when a cluster stops outside HallMaster and resolves it once started", async () => {
+  it("raises an alert with the last logs when a cluster stops outside HallMaster and resolves it once started", async () => {
     await stopContainerOutsideHallMaster(1);
 
     await expect
       .poll(() => alerts("?active=true"), { timeout: 10_000 })
       .toEqual([{ clusterId: 1, kind: "STOPPED", message: "Exited with code 0", active: true }]);
+
+    const [{ id, hasLogs }] = (await call("/alerts")).body as { id: string; hasLogs: boolean }[];
+    const logs = await call(`/alerts/${id}/logs`);
+
+    expect(hasLogs).toBe(true);
+    expect(logs.status).toBe(200);
+    expect((logs.body as { content: string }[]).map(({ content }) => content).join("\n")).toContain(
+      "start worker process",
+    );
+    expect((await call(`/alerts/${randomUUID()}/logs`)).status).toBe(404);
 
     await call("/clusters/1/start", { method: "POST" });
 

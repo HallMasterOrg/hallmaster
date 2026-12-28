@@ -21,8 +21,13 @@ export const AlertSchema = z.object({
   resolvedAt: z.iso.datetime().nullable().meta({
     description: "When the alert was resolved, null while it is active",
   }),
+  hasLogs: z.boolean().meta({
+    description: "Whether the last log lines of the cluster were kept with the alert",
+  }),
 });
 export type Alert = z.infer<typeof AlertSchema>;
+
+export const AlertIdSchema = AlertSchema.pick({ id: true });
 
 export const AlertsSchema = z.array(AlertSchema).meta({
   description: "Alerts from the most recent to the oldest, the active ones first",

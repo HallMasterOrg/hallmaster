@@ -2,12 +2,15 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import env from "#lib/env";
 import type { Alert, AlertWebhook } from "#prisma/client";
 import AlertWebhookRepository from "#repositories/alert-webhook.repository";
 import BotRepository from "#repositories/bot.repository";
 import type { DiscordWebhookDelivery } from "#schemas/discord.schema";
 import AlertWebhookService from "#services/alert-webhook.service";
 import DiscordService from "#services/discord.service";
+
+vi.mock("#lib/env", () => ({ default: { ORIGIN: undefined } }));
 
 vi.mock("node:timers/promises", () => ({ setTimeout: vi.fn() }));
 
@@ -281,6 +284,21 @@ describe("notifications", () => {
         allowed_mentions: { parse: ["everyone", "users", "roles"] },
       },
     ]);
+  });
+
+  it.each([
+    ["https://hallmaster.example.com", "https://hallmaster.example.com/alerts"],
+    ["http://localhost:4411", undefined],
+  ])("links the alert to the dashboard served at %s: %s", async (origin, url) => {
+    env.ORIGIN = origin;
+    givenWebhook(saved());
+    deliveries({ status: "SENT" });
+
+    AlertWebhookService.alertRaised("bot", alert());
+    await AlertWebhookService.idle();
+    env.ORIGIN = undefined;
+
+    expect(sentMessages()[0].embeds[0].url).toBe(url);
   });
 
   it("leaves the content out when no mention is configured", async () => {

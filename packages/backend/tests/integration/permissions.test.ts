@@ -33,6 +33,7 @@ const VIEWER_READS = [
   "GET /api/activity/actors",
   "GET /api/alerts",
   "GET /api/alerts/webhook",
+  "GET /api/alerts/{id}/logs",
   "GET /api/auth/me",
   "GET /api/bot",
   "GET /api/bot/container-image",

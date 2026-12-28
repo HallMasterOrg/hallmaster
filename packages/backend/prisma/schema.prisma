@@ -127,10 +127,19 @@ model Alert {
   startedAt  DateTime  @default(now()) @map("started_at")
   resolvedAt DateTime? @map("resolved_at")
   bot        Bot       @relation(fields: [botId], references: [id], onDelete: Cascade)
+  logs       AlertLogs?
 
   @@index([botId, resolvedAt])
   @@index([botId, startedAt])
   @@map("alert")
+}
+
+model AlertLogs {
+  alertId String @id @map("alert_id")
+  lines   Json
+  alert   Alert  @relation(fields: [alertId], references: [id], onDelete: Cascade)
+
+  @@map("alert_logs")
 }
 
 model AlertWebhook {

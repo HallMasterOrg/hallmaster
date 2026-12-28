@@ -625,7 +625,10 @@ export default class ClusterService {
         await DockerService.waitUntilReady(containerId, await this.readiness());
         await this.alert(AlertService.deployed([id]));
       } catch (error) {
-        await this.alert(AlertService.deploymentFailed(id, `Did not start: ${this.reason(error)}`));
+        const logs = await AlertService.lastLogs(containerId);
+        await this.alert(
+          AlertService.deploymentFailed(id, `Did not start: ${this.reason(error)}`, logs),
+        );
       } finally {
         this.pendingStatuses.delete(id);
       }
@@ -714,14 +717,17 @@ export default class ClusterService {
       replaced.push(cluster);
       this.pendingStatuses.set(cluster.id, "UPDATING");
 
+      let containerId: ClusterRow["containerId"] | undefined;
+
       try {
-        const containerId = await this.replaceContainer(cluster, deployment);
+        containerId = await this.replaceContainer(cluster, deployment);
         if (cluster.desiredStatus === "RUNNING") {
           await DockerService.startContainer(containerId);
           await DockerService.waitUntilReady(containerId, await this.readiness());
         }
         this.pendingStatuses.delete(cluster.id);
       } catch (error) {
+        const logs = containerId === undefined ? [] : await AlertService.lastLogs(containerId);
         const restored = await this.rollBack(replaced, deployment.bot.id);
         if (restored) {
           await ActivityService.recordBySystem({
@@ -738,6 +744,7 @@ export default class ClusterService {
           AlertService.deploymentFailed(
             cluster.id,
             `Could not run ${image}: ${reason}. ${aftermath}`,
+            logs,
           ),
         );
 

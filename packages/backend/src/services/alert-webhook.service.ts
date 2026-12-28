@@ -5,6 +5,7 @@ import {
   NotFoundException,
   ValidationException,
 } from "#exceptions/http-exceptions";
+import env from "#lib/env";
 import type { Alert as AlertRow, AlertWebhook as AlertWebhookRow } from "#prisma/client";
 import AlertWebhookRepository from "#repositories/alert-webhook.repository";
 import BotRepository from "#repositories/bot.repository";
@@ -213,11 +214,20 @@ export default class AlertWebhookService {
     return clusterId === null ? "Bot" : `Cluster ${String(clusterId).padStart(2, "0")}`;
   }
 
+  private static dashboardLink() {
+    if (env.ORIGIN === undefined) return {};
+
+    const url = new URL("/alerts", env.ORIGIN);
+
+    return url.hostname.includes(".") ? { url: url.href } : {};
+  }
+
   private static raisedEmbed(alert: NotifiedAlert): DiscordEmbed {
     const { title, color } = RAISED[alert.kind];
 
     return {
       title: title(this.subject(alert.clusterId)),
+      ...this.dashboardLink(),
       description: alert.message,
       color,
       timestamp: alert.startedAt.toISOString(),
