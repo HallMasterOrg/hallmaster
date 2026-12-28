@@ -1,0 +1,33 @@
+name: hallmaster-registry
+
+services:
+  hallmaster-registry-auth:
+    image: httpd:2.4-alpine
+    environment:
+      REGISTRY_USERNAME: ${REGISTRY_USERNAME:-ci}
+      REGISTRY_PASSWORD: ${REGISTRY_PASSWORD:?set it in .env}
+    entrypoint:
+      ["sh", "-c", 'htpasswd -Bbc /auth/htpasswd "$$REGISTRY_USERNAME" "$$REGISTRY_PASSWORD"']
+    volumes:
+      - auth:/auth:rw
+
+  hallmaster-registry:
+    depends_on:
+      hallmaster-registry-auth:
+        condition: service_completed_successfully
+    image: registry:2
+    container_name: hallmaster-registry
+    restart: unless-stopped
+    environment:
+      REGISTRY_AUTH: htpasswd
+      REGISTRY_AUTH_HTPASSWD_REALM: hallmaster
+      REGISTRY_AUTH_HTPASSWD_PATH: /auth/htpasswd
+    ports:
+      - "127.0.0.1:5055:5000"
+    volumes:
+      - auth:/auth:ro
+      - images:/var/lib/registry:rw
+
+volumes:
+  auth:
+  images:
