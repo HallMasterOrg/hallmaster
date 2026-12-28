@@ -2,5 +2,5 @@ blank_issues_enabled: true
 
 contact_links:
   - name: Security vulnerability report
-    url: mailto:a1ex@a1ex.fr
+    url: mailto:hallmaster@a1ex.fr
     about: Report any security vulnerabilities privately by email instead of opening a public issue.

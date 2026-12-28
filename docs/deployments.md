@@ -73,10 +73,10 @@ done
 
 ### Try it locally
 
-The compose file has an optional registry with basic auth on `localhost:5055`, started with the `registry` profile (or `COMPOSE_PROFILES=registry` in `.env`). Set its password in `REGISTRY_PASSWORD` in `.env` (the user is `ci`, unless you set `REGISTRY_USERNAME`):
+From a clone of the repository, `docker-compose.registry.yml` starts a registry with basic auth on `localhost:5055`. Set its password in `REGISTRY_PASSWORD` in `.env` (the user is `ci`, unless you set `REGISTRY_USERNAME`):
 
 ```sh
-docker compose --profile registry up -d
+docker compose -f docker-compose.registry.yml up -d
 docker login localhost:5055
 docker build -t localhost:5055/bot:v1 . && docker push localhost:5055/bot:v1
 ```
