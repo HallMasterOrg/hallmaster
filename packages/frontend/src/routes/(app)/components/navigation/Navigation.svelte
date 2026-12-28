@@ -5,6 +5,7 @@
 
   import Footer from "./Footer.svelte";
   import Header from "./Header.svelte";
+  import UpdateNotice from "./UpdateNotice.svelte";
 
   interface Props {
     items: Record<string, { label: string; icon: LucideIcon; path: string }[]>;
@@ -46,6 +47,7 @@
     </Navigation.Content>
 
     <Navigation.Footer>
+      <UpdateNotice />
       <Footer />
     </Navigation.Footer>
   </Navigation>

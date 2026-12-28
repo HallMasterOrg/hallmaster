@@ -59,6 +59,7 @@ const VIEWER_READS = [
   "GET /api/proxy",
   "GET /api/proxy/stats",
   "GET /api/status-page",
+  "GET /api/update",
   "GET /api/users",
 ];
 

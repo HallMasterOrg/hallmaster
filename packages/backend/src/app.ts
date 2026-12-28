@@ -16,6 +16,7 @@ import proxyController from "#controllers/proxy.controller";
 import publicController from "#controllers/public.controller";
 import statusPageController from "#controllers/status-page.controller";
 import statusController from "#controllers/status.controller";
+import updateController from "#controllers/update.controller";
 import userController from "#controllers/user.controller";
 import webhookController from "#controllers/webhook.controller";
 import { ValidationException } from "#exceptions/http-exceptions";
@@ -105,6 +106,7 @@ const routes = app
   .route("/api/proxy", proxyController)
   .route("/api/status", statusController)
   .route("/api/status-page", statusPageController)
+  .route("/api/update", updateController)
   .route("/api/users", userController)
   .route("/api/webhooks", webhookController);
 
