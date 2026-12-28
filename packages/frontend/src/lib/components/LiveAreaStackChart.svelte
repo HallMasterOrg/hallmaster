@@ -10,7 +10,7 @@
     color?: AreaStackChartColor;
   }
 
-  const WINDOW_MILLISECONDS = 5 * 60_000;
+  const WINDOW_MILLISECONDS = 2 * 60_000;
 
   let { value, history = {}, color = "primary", ...props }: Props = $props();
 
