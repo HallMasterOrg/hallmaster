@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { addAbortSignal, type Readable } from "node:stream";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { BadRequestException, NotFoundException } from "#exceptions/http-exceptions";
 import type { Bot, Cluster as ClusterRow, ContainerImage } from "#prisma/client";
@@ -10,6 +12,7 @@ import type {
   Cluster,
   ClusterAction,
   ClusterId,
+  ClusterLog,
   ClusterLogsQuery,
   ClustersBulkActionResult,
   ClusterStatus,
@@ -54,6 +57,8 @@ const RESTRICTIONS = {
   CapDrop: ["NET_RAW", "MKNOD", "AUDIT_WRITE", "SETFCAP", "SYS_CHROOT"],
   SecurityOpt: ["no-new-privileges"],
 };
+
+const LOGS_RETRY_MILLISECONDS = 1_000;
 
 export default class ClusterService {
   private static readonly pendingStatuses = new Map<ClusterId, PendingStatus>();
@@ -333,16 +338,63 @@ export default class ClusterService {
     });
   }
 
-  public static async streamLogs(id: ClusterId) {
+  private static async nextRunningContainerId(id: ClusterId, signal: AbortSignal) {
+    while (!signal.aborted) {
+      await sleep(LOGS_RETRY_MILLISECONDS, undefined, { signal });
+
+      const cluster = await ClusterRepository.findFirstContainerIdById(id);
+      if (cluster === null) return undefined;
+
+      const states = await DockerService.containerStates([cluster.containerId]);
+      if (states.get(cluster.containerId) === "running") return cluster.containerId;
+    }
+
+    return undefined;
+  }
+
+  private static async *followLogs(
+    id: ClusterId,
+    firstRun: Readable,
+    signal: AbortSignal,
+  ): AsyncGenerator<ClusterLog> {
+    let run = firstRun;
+    let lastLogAt = Date.now();
+
+    while (!signal.aborted) {
+      const previousRunEndedAt = lastLogAt;
+
+      for await (const log of addAbortSignal(signal, run) as AsyncIterable<ClusterLog>) {
+        const at = log.timestamp === undefined ? Date.now() : Date.parse(log.timestamp);
+        if (run !== firstRun && at <= previousRunEndedAt) continue;
+
+        lastLogAt = at;
+        yield log;
+      }
+
+      const containerId = await this.nextRunningContainerId(id, signal);
+      if (containerId === undefined) return;
+
+      run = await DockerService.streamContainerLogs(containerId, {
+        since: Math.floor(lastLogAt / 1000),
+        stdout: true,
+        stderr: true,
+        timestamps: true,
+      });
+    }
+  }
+
+  public static async streamLogs(id: ClusterId, signal: AbortSignal) {
     const cluster = await ClusterRepository.findFirstContainerIdById(id);
     if (cluster === null) throw new NotFoundException({ message: `Cluster ${id} not found` });
 
-    return DockerService.streamContainerLogs(cluster.containerId, {
+    const logs = await DockerService.streamContainerLogs(cluster.containerId, {
       tail: 0,
       stdout: true,
       stderr: true,
       timestamps: true,
     });
+
+    return this.followLogs(id, logs, signal);
   }
 
   public static async stats(id: ClusterId) {

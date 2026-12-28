@@ -10,14 +10,11 @@
     VariableIcon,
     WebhookIcon,
   } from "@lucide/svelte";
-  import { Switch } from "@skeletonlabs/skeleton-svelte";
-  import { slide } from "svelte/transition";
 
   import BoundaryFailed from "#lib/components/BoundaryFailed.svelte";
-  import LabeledInput from "#lib/components/LabeledInput.svelte";
   import Section from "#lib/components/Section.svelte";
   import { getUser } from "#lib/remotes/auth.remote.ts";
-  import { getContainerImage, updateBotImage, updateBotToken } from "#lib/remotes/bot.remote.ts";
+  import { updateBotToken } from "#lib/remotes/bot.remote.ts";
   import canEdit from "#lib/utils/canEdit.ts";
   import toaster from "#lib/utils/toaster.ts";
   import toastError from "#lib/utils/toastError.ts";
@@ -25,6 +22,7 @@
   import EnvironmentNames from "./components/EnvironmentNames.svelte";
   import EnvironmentVariables from "./components/EnvironmentVariables.svelte";
   import Healthcheck from "./components/Healthcheck.svelte";
+  import Image from "./components/Image.svelte";
   import Networks from "./components/Networks.svelte";
   import RedeployClusters from "./components/RedeployClusters.svelte";
   import Resources from "./components/Resources.svelte";
@@ -59,78 +57,7 @@
 
 <Section title="Image" icon={ContainerIcon} hint="What the clusters run">
   <svelte:boundary>
-    <form
-      {...updateBotImage.enhance(({ submit, element }) => {
-        toaster.promise(submit(), {
-          loading: { title: "Saving the image.." },
-          success: () => {
-            element.reset();
-            return needsRedeploy("Image saved");
-          },
-          error: toastError,
-        });
-      })}
-      class="flex flex-col gap-3"
-    >
-      {const defaultValues = await getContainerImage()}
-      {let authentication = $state(!!defaultValues.username)}
-
-      <div class="flex flex-col gap-1">
-        <div class="input flex items-center gap-1 overflow-hidden">
-          <input
-            class="grow font-mono text-sm"
-            placeholder="ghcr.io/image:tag"
-            aria-label="Container image url"
-            required
-            readonly={!editable}
-            {...updateBotImage.fields.url.as("text", defaultValues.url)}
-          />
-          {#if editable}
-            <button
-              class="btn btn-sm hover:preset-tonal"
-              aria-label="Save the image"
-              disabled={!!updateBotImage.pending}
-            >
-              Save
-            </button>
-          {/if}
-        </div>
-        {@render issue(updateBotImage.fields.url.issues())}
-      </div>
-
-      <Switch
-        checked={authentication}
-        disabled={!editable}
-        onCheckedChange={(details) => (authentication = details.checked)}
-      >
-        <Switch.Control>
-          <Switch.Thumb />
-        </Switch.Control>
-        <Switch.Label class="text-sm">Private registry</Switch.Label>
-        <Switch.HiddenInput />
-      </Switch>
-
-      {#if authentication}
-        <div class="grid grid-cols-2 gap-2" transition:slide={{ duration: 150 }}>
-          <LabeledInput
-            label="Username"
-            required
-            readonly={!editable}
-            {...updateBotImage.fields.username.as("text", defaultValues.username ?? "")}
-            issues={updateBotImage.fields.username.issues()}
-          />
-
-          {#if editable}
-            <LabeledInput
-              label="Password"
-              required
-              {...updateBotImage.fields.password.as("password")}
-              issues={updateBotImage.fields.password.issues()}
-            />
-          {/if}
-        </div>
-      {/if}
-    </form>
+    <Image {editable} />
 
     {#snippet pending()}
       <div class="h-10 placeholder animate-pulse"></div>
