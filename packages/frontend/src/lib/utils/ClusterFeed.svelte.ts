@@ -1,3 +1,4 @@
+import { goto } from "$app/navigation";
 import type { Cluster, ClusterLogs, ClusterStats } from "@hallmaster/backend/schemas";
 import { SvelteMap } from "svelte/reactivity";
 
@@ -35,6 +36,10 @@ export default class ClusterFeed {
     source.onerror = () =>
       (this.status = source.readyState === EventSource.CLOSED ? "closed" : "connecting");
     source.onmessage = ({ data }: MessageEvent<string>) => this.receive(JSON.parse(data));
+    source.addEventListener("expired", () => {
+      this.close();
+      void goto("/login");
+    });
 
     this.source = source;
     this.status = "connecting";

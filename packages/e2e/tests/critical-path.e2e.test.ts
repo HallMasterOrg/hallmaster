@@ -1066,6 +1066,26 @@ describe("expired session", () => {
     await page.waitForURL("**/clusters");
     await visible(clusterRow(page, 1).getByText("running", { exact: true }));
   });
+
+  it("sends the user to the login page when the logs of another cluster are refused", async () => {
+    await clusterRow(page, 0)
+      .getByRole("button", { name: /running/ })
+      .click();
+    await visible(clusterRow(page, 0).getByText(memorySample));
+
+    await page.context().clearCookies({ name: "token" });
+    await clusterRow(page, 1)
+      .getByRole("button", { name: /running/ })
+      .click();
+
+    await page.waitForURL("**/login");
+  });
+
+  it("logs back in after the refused logs", async () => {
+    await discordLogin(page).click();
+
+    await page.waitForURL("**/clusters");
+  });
 });
 
 describe("viewers", () => {

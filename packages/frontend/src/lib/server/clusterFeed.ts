@@ -49,12 +49,14 @@ async function forward(
   cluster: FollowedCluster,
   signal: AbortSignal,
   send: (event: ClusterFeedEvent) => void,
+  expire: () => void,
 ) {
   while (!signal.aborted) {
     try {
       for await (const event of follow(cluster, signal)) send(event);
     } catch (error) {
-      if (signal.aborted || isHttpError(error, 401) || isHttpError(error, 404)) return;
+      if (signal.aborted || isHttpError(error, 404)) return;
+      if (isHttpError(error, 401)) return expire();
       if (!isHttpError(error)) console.error(error);
     }
 
@@ -83,9 +85,16 @@ export default function clusterFeed(clusters: FollowedCluster[]) {
         clearInterval(keepAlive);
       });
 
+      const send = (event: ClusterFeedEvent) => batch.push(event);
+      const expire = () => {
+        controller.abort();
+        stream.enqueue("event: expired\ndata: {}\n\n");
+        stream.close();
+      };
+
       for (const cluster of clusters) {
-        void forward(followLogs, cluster, signal, (event) => batch.push(event));
-        void forward(followStats, cluster, signal, (event) => batch.push(event));
+        void forward(followLogs, cluster, signal, send, expire);
+        void forward(followStats, cluster, signal, send, expire);
       }
     },
     cancel() {

@@ -1,7 +1,6 @@
 import { ClusterIdSchema, ClusterLogsQuerySchema } from "@hallmaster/backend/schemas";
 import { error } from "@sveltejs/kit";
 
-import { api, unwrap } from "#lib/server/api.ts";
 import clusterFeed from "#lib/server/clusterFeed.ts";
 
 import type { RequestHandler } from "./$types";
@@ -16,10 +15,13 @@ function followedCluster([key, value]: [string, string]) {
   return { id: id.data, logsSince };
 }
 
-export const GET: RequestHandler = async ({ url }) => {
-  await unwrap(api().auth.me.$get());
+export const GET: RequestHandler = ({ url }) => {
+  const clusters = [...url.searchParams].map(followedCluster);
+  if (clusters.length === 0) {
+    error(400, "Expected at least one cluster ID");
+  }
 
-  return new Response(clusterFeed([...url.searchParams].map(followedCluster)), {
+  return new Response(clusterFeed(clusters), {
     headers: { "Content-Type": "text/event-stream", "Cache-Control": "private, no-store" },
   });
 };
