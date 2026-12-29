@@ -11,6 +11,7 @@ type History = {
   from: string;
   to: string;
   interval: number;
+  peak: { cpuPercentage: number; memoryUsage: number };
   clusters: Record<string, { at: string; cpuPercentage: number; memory: { usage: number } }[]>;
 };
 
@@ -95,6 +96,7 @@ describe("stats history", () => {
         0: [point("2026-11-15T11:30:00.000Z", 20), point("2026-11-15T11:30:15.000Z", 40)],
         1: [point("2026-11-15T11:50:00.000Z", 50)],
       },
+      peak: { cpuPercentage: 50, memoryUsage: 50_000 },
     });
   });
 
@@ -112,10 +114,24 @@ describe("stats history", () => {
     ]);
   });
 
+  it("keeps the highest moment of all the clusters together whatever the range", async () => {
+    await sample(0, "2026-11-15T11:30:00.000Z", 40);
+    await sample(1, "2026-11-15T11:30:00.000Z", 30);
+    await sample(0, "2026-11-15T11:30:15.000Z", 10);
+    await sample(1, "2026-11-15T11:30:15.000Z", 50);
+
+    const peaks = await Promise.all(
+      ["1h", "6h", "24h", "7d"].map(async (range) => (await history(range)).body.peak),
+    );
+
+    expect(peaks).toEqual(Array(4).fill({ cpuPercentage: 70, memoryUsage: 70_000 }));
+  });
+
   it("is empty without samples", async () => {
     const { body } = await history("24h");
 
     expect(body.clusters).toEqual({});
+    expect(body.peak).toEqual({ cpuPercentage: 0, memoryUsage: 0 });
   });
 });
 

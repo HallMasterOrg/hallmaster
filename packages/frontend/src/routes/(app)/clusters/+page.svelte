@@ -2,7 +2,8 @@
   import type { Cluster } from "@hallmaster/backend/schemas";
   import { EyeOffIcon, SquareArrowUpRightExitIcon } from "@lucide/svelte";
   import { Collapsible } from "@skeletonlabs/skeleton-svelte";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
 
   import BoundaryFailed from "#lib/components/BoundaryFailed.svelte";
   import { getActiveAlerts } from "#lib/remotes/alerts.remote.ts";
@@ -13,6 +14,7 @@
     getOutdatedClusters,
   } from "#lib/remotes/clusters.remote.ts";
   import canEdit from "#lib/utils/canEdit.ts";
+  import ClusterFeed from "#lib/utils/ClusterFeed.svelte.ts";
   import follow from "#lib/utils/follow.ts";
   import handleLiveError from "#lib/utils/handleLiveError.ts";
 
@@ -42,7 +44,23 @@
   });
 
   let group = $state<Cluster["id"][]>([]);
+
+  const feed = new ClusterFeed();
+  const opened = new SvelteSet<Cluster["id"]>();
+  let openedIds = $derived([...opened].sort((a, b) => a - b).join(","));
+  let visibility = $state<DocumentVisibilityState>("visible");
+
+  $effect(() => {
+    if (visibility === "hidden" || openedIds === "") return;
+
+    const ids = openedIds.split(",").map(Number);
+    untrack(() => feed.follow(ids));
+
+    return () => feed.close();
+  });
 </script>
+
+<svelte:document bind:visibilityState={visibility} />
 
 <div class="flex flex-col gap-4">
   {#if editable}
@@ -52,11 +70,9 @@
   <div class="flex flex-col gap-4">
     <svelte:boundary>
       {#each await query as cluster (cluster.id)}
-        {let open = $state(false)}
-
         <Collapsible
           class="card preset-filled-surface-100-900"
-          onOpenChange={(details) => (open = details.open)}
+          onOpenChange={({ open }) => (open ? opened.add(cluster.id) : opened.delete(cluster.id))}
         >
           <div
             class="sticky top-0 z-10 flex w-full items-center justify-between rounded-xl border border-surface-200-800 preset-filled-surface-100-900 px-4 py-2 shadow-lg"
@@ -80,7 +96,7 @@
             {/if}
           </div>
 
-          <CollapsibleContent {cluster} {open} />
+          <CollapsibleContent {cluster} {feed} open={opened.has(cluster.id)} />
         </Collapsible>
       {:else}
         <div class="flex flex-col items-center self-center">

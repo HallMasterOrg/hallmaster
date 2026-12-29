@@ -53,6 +53,29 @@
       }),
     },
   ]);
+
+  let running = $state(false);
+
+  async function run({ remote, loading, success }: (typeof actions)[number]) {
+    running = true;
+
+    await Promise.allSettled(
+      group.map((id) => {
+        const cluster = String(id).padStart(2, "0");
+
+        return toaster
+          .promise(remote(id).refresh(), {
+            loading: loading(cluster),
+            success: success(cluster),
+            error: toastError,
+          })
+          ?.unwrap();
+      }),
+    );
+    running = false;
+
+    await getClusters().refresh();
+  }
 </script>
 
 <div class="flex items-center justify-between">
@@ -70,35 +93,13 @@
   </div>
 
   <div class="flex justify-self-end px-4">
-    {#each actions as { label, icon, loading, success, remote }}
-      {const Icon = icon}
-      {let isLoading = false}
+    {#each actions as action (action.label)}
+      {const { label, icon: Icon } = action}
 
       <button
         class="btn preset-tonal-surface btn-sm"
-        disabled={isLoading || !group.length}
-        onclick={async () => {
-          await Promise.all(
-            group.map((id) => {
-              const cluster = String(id).padStart(2, "0");
-              return toaster
-                .promise(remote(id).refresh(), {
-                  loading: loading(cluster),
-                  success: success(cluster),
-                  error(error) {
-                    getClusters().refresh();
-                    return toastError(error);
-                  },
-                  finally() {
-                    isLoading = false;
-                  },
-                })
-                ?.unwrap();
-            }),
-          );
-
-          await getClusters().refresh();
-        }}
+        disabled={running || !group.length}
+        onclick={() => run(action)}
       >
         <Icon />
         <span class="capitalize">{label}</span>

@@ -3,6 +3,7 @@ import { getRequestEvent } from "$app/server";
 import type { AppType } from "@hallmaster/backend/client";
 import { ApiErrorSchema } from "@hallmaster/backend/schemas";
 import { error, redirect } from "@sveltejs/kit";
+import { EventSourceParserStream } from "eventsource-parser/stream";
 import { hc, parseResponse, type ClientResponse } from "hono/client";
 
 // Typed client for the backend, authenticated with the session cookie of the current request.
@@ -61,4 +62,18 @@ export async function unwrap<R extends ClientResponse<unknown>, F = never>(
 
   console.error(res.status, await res.text());
   error(500, "An error occurred");
+}
+
+// Server-sent events of a live route: a failed response is unwrapped (and throws) like any other call.
+export async function unwrapEvents(response: Promise<ClientResponse<unknown>>) {
+  const res = await response;
+  if (!res.ok) {
+    await unwrap(res);
+  }
+  if (!res.body) {
+    console.error(res.status, await res.text());
+    return error(500, "An error occurred");
+  }
+
+  return res.body.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream());
 }

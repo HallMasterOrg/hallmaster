@@ -15,3 +15,16 @@ export default function clusterSeries(
     ]),
   );
 }
+
+export function alignSeries(series: Record<string, SeriesPoint[]>): Record<string, SeriesPoint[]> {
+  const times = new Set(Object.values(series).flatMap((points) => points.map(({ date }) => +date)));
+  const dates = [...times].sort((a, b) => a - b);
+
+  return Object.fromEntries(
+    Object.entries(series).map(([key, points]) => {
+      const values = new Map(points.map(({ date, value }) => [+date, value]));
+
+      return [key, dates.map((time) => ({ date: new Date(time), value: values.get(time) ?? 0 }))];
+    }),
+  );
+}

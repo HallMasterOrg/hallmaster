@@ -1,12 +1,17 @@
-<script lang="ts" generics="T extends { date: Date } = any">
+<script lang="ts">
   import type { AreaChartProps } from "layerchart";
   import { untrack } from "svelte";
 
+  import type { SeriesPoint } from "#lib/utils/clusterSeries.ts";
+
   import AreaStackChart, { type AreaStackChartColor } from "./AreaStackChart.svelte";
 
-  interface Props extends Omit<AreaChartProps<T>, "data" | "xDomain" | "seriesLayout" | "series"> {
-    value?: Record<string, T>;
-    history?: Record<string, T[]>;
+  interface Props extends Omit<
+    AreaChartProps<SeriesPoint>,
+    "data" | "xDomain" | "seriesLayout" | "series"
+  > {
+    value?: Record<string, SeriesPoint>;
+    history?: Record<string, SeriesPoint[]>;
     color?: AreaStackChartColor;
   }
 
@@ -14,8 +19,13 @@
 
   let { value, history = {}, color = "primary", ...props }: Props = $props();
 
-  let live = $state.raw<Record<string, T[]>>({});
+  let live = $state.raw<Record<string, SeriesPoint[]>>({});
   let end = $state.raw(new Date());
+  let liveStart = $derived(
+    new Date(
+      Math.min(+end, ...Object.values(live).flatMap(([first]) => (first ? [+first.date] : []))),
+    ),
+  );
   let start = $derived(new Date(end.getTime() - WINDOW_MILLISECONDS));
 
   let data = $derived(
@@ -33,12 +43,10 @@
   ]);
 
   function beforeLive(key: string) {
-    const first = live[key]?.[0];
-
-    return (history[key] ?? []).filter(({ date }) => date < (first?.date ?? end));
+    return (history[key] ?? []).filter(({ date }) => date < liveStart);
   }
 
-  function visible(points: T[], since: Date) {
+  function visible(points: SeriesPoint[], since: Date) {
     const index = points.findIndex(({ date }) => date >= since);
 
     return index === -1 ? [] : points.slice(Math.max(0, index - 1));

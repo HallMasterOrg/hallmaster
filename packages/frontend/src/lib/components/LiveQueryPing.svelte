@@ -4,7 +4,7 @@
   import type { HTMLAttributes } from "svelte/elements";
 
   interface Props extends HTMLAttributes<HTMLButtonElement> {
-    query: RemoteLiveQuery<unknown>;
+    query: Pick<RemoteLiveQuery<unknown>, "connected" | "loading" | "reconnect">;
     variant?: "default" | "short";
   }
 

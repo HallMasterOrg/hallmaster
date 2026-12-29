@@ -51,12 +51,7 @@
     {/snippet}
   </svelte:boundary>
 
-  <form {...logout}>
-    <ConfirmButton
-      aria-label="Log out"
-      disabled={!!logout.pending}
-      icon={{ icon: LogOutIcon }}
-      class="hover:text-error-500"
-    />
+  <form method={logout.method} action={logout.action}>
+    <ConfirmButton aria-label="Log out" icon={{ icon: LogOutIcon }} class="hover:text-error-500" />
   </form>
 </div>
