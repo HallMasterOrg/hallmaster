@@ -1,44 +1,25 @@
 <script lang="ts">
-  import type { Cluster, ClusterStats } from "@hallmaster/backend/schemas";
+  import type { Cluster } from "@hallmaster/backend/schemas";
   import { MemoryStickIcon } from "@lucide/svelte";
-  import { onMount } from "svelte";
 
   import LiveAreaChart from "#lib/components/LiveAreaChart.svelte";
   import Widget from "#lib/components/Widget.svelte";
   import { getResources } from "#lib/remotes/bot.remote.ts";
-  import { getClusterStatsLive } from "#lib/remotes/clusters.remote.ts";
-  import follow from "#lib/utils/follow.ts";
+  import type ClusterFeed from "#lib/utils/ClusterFeed.svelte.ts";
   import formatBytes from "#lib/utils/formatBytes.ts";
   import formatPercentage from "#lib/utils/formatPercentage.ts";
-  import handleLiveError from "#lib/utils/handleLiveError.ts";
 
   interface Props {
     id: Cluster["id"];
+    feed: ClusterFeed;
   }
 
-  let { id }: Props = $props();
+  let { id, feed }: Props = $props();
 
   const resources = getResources();
 
-  let value = $state<{
-    date: Date;
-    value: ClusterStats["memory"]["usage"];
-  }>();
-
-  onMount(() => {
-    let unmounted = false;
-    (async () => {
-      for await (const { date, memory } of follow(getClusterStatsLive(id))) {
-        if (unmounted) break;
-        value = {
-          date,
-          value: memory.usage,
-        };
-      }
-    })().catch(handleLiveError);
-
-    return () => (unmounted = true);
-  });
+  let stats = $derived(feed.stats.get(id));
+  let value = $derived(stats && { date: stats.date, value: stats.memory.usage });
 
   let usage = $derived(value?.value ?? 0);
   let limit = $derived(

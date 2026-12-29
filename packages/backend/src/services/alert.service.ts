@@ -269,10 +269,11 @@ export default class AlertService {
         active.filter(({ kind }) => kind === "DEPLOY_FAILED").map(({ id }) => id),
         now,
       );
-      await AlertRepository.create(
+      const created = await AlertRepository.create(
         { botId: bot.id, clusterId, kind: "DEPLOY_FAILED", message, startedAt: now },
         logs,
       );
+      AlertWebhookService.alertRaised(bot.id, created);
     });
   }
 
@@ -282,13 +283,12 @@ export default class AlertService {
       if (bot === null) return;
 
       const active = await AlertRepository.findManyActive(bot.id);
-      await AlertRepository.resolve(
-        active
-          .filter(
-            ({ kind, clusterId }) =>
-              kind === "DEPLOY_FAILED" && clusterId !== null && clusterIds.includes(clusterId),
-          )
-          .map(({ id }) => id),
+      await this.settle(
+        bot.id,
+        active.filter(
+          ({ kind, clusterId }) =>
+            kind === "DEPLOY_FAILED" && clusterId !== null && clusterIds.includes(clusterId),
+        ),
         new Date(),
       );
     });

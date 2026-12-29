@@ -177,14 +177,20 @@ export default class MetricsService {
     const interval = this.interval(range);
 
     const bot = await BotRepository.findFirstId();
-    const buckets =
-      bot === null ? [] : await ClusterSampleRepository.findManyBuckets(bot.id, from, interval);
+    const [buckets, peak] =
+      bot === null
+        ? [[], { cpuPercentage: 0, memoryUsage: 0 }]
+        : await Promise.all([
+            ClusterSampleRepository.findManyBuckets(bot.id, from, interval),
+            ClusterSampleRepository.findPeak(bot.id, from),
+          ]);
 
     return {
       from: from.toISOString(),
       to: to.toISOString(),
       interval,
       clusters: this.series(buckets),
+      peak,
     };
   }
 }

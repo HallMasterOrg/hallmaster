@@ -470,6 +470,14 @@ describe("deployment alerts", () => {
     ]);
   });
 
+  it("passes a failed deployment and its resolution on to the webhook", async () => {
+    await AlertService.deploymentFailed(1, "Did not start");
+    expect(AlertWebhookService.alertRaised).toHaveBeenCalledOnce();
+
+    await AlertService.deployed([1]);
+    expect(AlertWebhookService.alertResolved).toHaveBeenCalledOnce();
+  });
+
   it("resolves the failed deployments of the clusters deployed since", async () => {
     givenAlert({ clusterId: 0, kind: "DEPLOY_FAILED" });
     givenAlert({ clusterId: 1, kind: "DEPLOY_FAILED" });

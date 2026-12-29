@@ -592,6 +592,41 @@ describe("monitoring", () => {
     await visible(page.getByText(memorySample));
   });
 
+  it("follows every open cluster through a single stream", async () => {
+    const streams: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("/api/clusters/live")) streams.push(request.url());
+    });
+
+    await clusterRow(page, 1)
+      .getByRole("button", { name: /running/ })
+      .click();
+    for (const id of [0, 1]) {
+      await visible(clusterRow(page, id).getByText("start worker process").first());
+      await visible(clusterRow(page, id).getByText(memorySample));
+    }
+
+    docker("exec", `${BOT_ID}-1`, "sh", "-c", "echo hello from cluster 1 > /proc/1/fd/1");
+    await visible(clusterRow(page, 1).getByText("hello from cluster 1"));
+    await page.waitForTimeout(2_000);
+
+    expect(await clusterRow(page, 1).getByText("hello from cluster 1").count()).toBe(1);
+    expect(streams).toHaveLength(1);
+  });
+
+  it("sends a bulk action once even when it is clicked twice", async () => {
+    await page.getByLabel("select-cluster-0").check();
+    await page.getByLabel("select-cluster-1").check();
+
+    const restart = page.getByRole("button", { name: "restart", exact: true });
+    await restart.click();
+    expect(await restart.isDisabled()).toBe(true);
+
+    await visible(page.getByText("Cluster 00 successfully restarted"));
+    await visible(page.getByText("Cluster 01 successfully restarted"));
+    expect(await page.getByText("busy with another operation").count()).toBe(0);
+  });
+
   it("streams the stats of every cluster and shows their history", async () => {
     await page.goto("/stats");
     await visible(page.getByText(memorySample));
@@ -975,9 +1010,15 @@ describe("deployments", () => {
 
 describe("session", () => {
   it("logs out", async () => {
+    const errors: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+
     await page.getByRole("button", { name: "Log out" }).click();
     await page.getByRole("button", { name: "Confirm action" }).click();
     await page.waitForURL("**/login");
+    expect(errors).toEqual([]);
     await expectNoRequestLoop(page);
   });
 
@@ -1024,6 +1065,26 @@ describe("expired session", () => {
 
     await page.waitForURL("**/clusters");
     await visible(clusterRow(page, 1).getByText("running", { exact: true }));
+  });
+
+  it("sends the user to the login page when the logs of another cluster are refused", async () => {
+    await clusterRow(page, 0)
+      .getByRole("button", { name: /running/ })
+      .click();
+    await visible(clusterRow(page, 0).getByText(memorySample));
+
+    await page.context().clearCookies({ name: "token" });
+    await clusterRow(page, 1)
+      .getByRole("button", { name: /running/ })
+      .click();
+
+    await page.waitForURL("**/login");
+  });
+
+  it("logs back in after the refused logs", async () => {
+    await discordLogin(page).click();
+
+    await page.waitForURL("**/clusters");
   });
 });
 

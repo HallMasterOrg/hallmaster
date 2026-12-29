@@ -41,10 +41,10 @@
       "*:border *:border-surface-200-800 *:bg-surface-100-900",
     ]}
   >
-    {#if range === undefined}
-      <Live />
-    {:else}
-      {#key range}
+    {#key range}
+      {#if range === undefined}
+        <Live />
+      {:else}
         <svelte:boundary>
           <History {range} />
 
@@ -53,7 +53,7 @@
             <div class="aspect-video placeholder animate-pulse"></div>
           {/snippet}
         </svelte:boundary>
-      {/key}
-    {/if}
+      {/if}
+    {/key}
   </div>
 </div>

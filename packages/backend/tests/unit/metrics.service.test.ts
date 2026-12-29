@@ -25,6 +25,7 @@ vi.mock("#repositories/cluster-sample.repository", () => ({
     createMany: vi.fn(),
     deleteManyBefore: vi.fn(),
     findManyBuckets: vi.fn(),
+    findPeak: vi.fn(),
   },
 }));
 
@@ -229,6 +230,11 @@ describe("history", () => {
       },
     ]);
 
+    vi.mocked(ClusterSampleRepository.findPeak).mockResolvedValue({
+      cpuPercentage: 8,
+      memoryUsage: 80,
+    });
+
     const history = await MetricsService.history("1h");
 
     expect(ClusterSampleRepository.findManyBuckets).toHaveBeenCalledWith(
@@ -261,6 +267,7 @@ describe("history", () => {
           },
         ],
       },
+      peak: { cpuPercentage: 8, memoryUsage: 80 },
     });
   });
 

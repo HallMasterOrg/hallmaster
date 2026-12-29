@@ -165,5 +165,8 @@ export const ClustersStatsHistorySchema = z.object({
   clusters: z.record(ClusterIdSchema, z.array(ClusterStatsPointSchema)).meta({
     description: "Averaged stats of every cluster keyed by ID, from the oldest to the newest point",
   }),
+  peak: z
+    .object({ cpuPercentage: z.number().nonnegative(), memoryUsage: z.number().nonnegative() })
+    .meta({ description: "Highest usage of all the clusters together, at a single moment" }),
 });
 export type ClustersStatsHistory = z.infer<typeof ClustersStatsHistorySchema>;

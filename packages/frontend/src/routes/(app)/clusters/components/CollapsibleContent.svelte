@@ -3,6 +3,8 @@
   import { Collapsible } from "@skeletonlabs/skeleton-svelte";
   import { slide } from "svelte/transition";
 
+  import type ClusterFeed from "#lib/utils/ClusterFeed.svelte.ts";
+
   import ClusterCPU from "./cluster/widgets/CPU.svelte";
   import ClusterLogs from "./cluster/widgets/Logs.svelte";
   import ClusterMemory from "./cluster/widgets/Memory.svelte";
@@ -10,10 +12,11 @@
 
   interface Props {
     cluster: Cluster;
+    feed: ClusterFeed;
     open: boolean;
   }
 
-  let { cluster, open }: Props = $props();
+  let { cluster, feed, open }: Props = $props();
 </script>
 
 <Collapsible.Content>
@@ -29,10 +32,10 @@
         transition:slide
       >
         <ClusterShards shards={cluster.shardIds} />
-        <ClusterLogs id={cluster.id} />
+        <ClusterLogs id={cluster.id} {feed} />
         {#if cluster.status !== "STOPPED"}
-          <ClusterCPU id={cluster.id} />
-          <ClusterMemory id={cluster.id} />
+          <ClusterCPU id={cluster.id} {feed} />
+          <ClusterMemory id={cluster.id} {feed} />
         {/if}
       </div>
     {/if}

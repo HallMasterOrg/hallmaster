@@ -5,7 +5,7 @@
   import AreaStackChart from "#lib/components/AreaStackChart.svelte";
   import Widget from "#lib/components/Widget.svelte";
   import { getClustersStatsHistory } from "#lib/remotes/clusters.remote.ts";
-  import clusterSeries, { type SeriesPoint } from "#lib/utils/clusterSeries.ts";
+  import clusterSeries from "#lib/utils/clusterSeries.ts";
   import formatBytes from "#lib/utils/formatBytes.ts";
   import formatPercentage from "#lib/utils/formatPercentage.ts";
 
@@ -22,15 +22,6 @@
   let cpu = $derived(clusterSeries(history, ({ cpuPercentage }) => cpuPercentage / 100));
   let memory = $derived(clusterSeries(history, ({ memory }) => memory.usage));
 
-  function peak(data: Record<string, SeriesPoint[]>) {
-    const totals = new Map<number, number>();
-    for (const { date, value } of Object.values(data).flat()) {
-      totals.set(date.getTime(), (totals.get(date.getTime()) ?? 0) + value);
-    }
-
-    return Math.max(0, ...totals.values());
-  }
-
   const header = {
     format: (date: Date) => date.toLocaleString([], { dateStyle: "short", timeStyle: "short" }),
   };
@@ -40,7 +31,11 @@
   <p class="m-auto text-sm text-surface-500">No stats stored over this period</p>
 {/snippet}
 
-<Widget icon={CpuIcon} title="CPU" value={`peak ${formatPercentage(peak(cpu))}`}>
+<Widget
+  icon={CpuIcon}
+  title="CPU"
+  value={`peak ${formatPercentage((history?.peak.cpuPercentage ?? 0) / 100)}`}
+>
   {#if empty}
     {@render placeholder()}
   {:else}
@@ -55,7 +50,11 @@
   {/if}
 </Widget>
 
-<Widget icon={MemoryStickIcon} title="Memory" value={`peak ${formatBytes(peak(memory))}`}>
+<Widget
+  icon={MemoryStickIcon}
+  title="Memory"
+  value={`peak ${formatBytes(history?.peak.memoryUsage ?? 0)}`}
+>
   {#if empty}
     {@render placeholder()}
   {:else}
